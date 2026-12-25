@@ -1,0 +1,32 @@
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+}
+
+.brand-logo img {
+  display: block;
+  flex: none;
+}
+
+.brand-logo-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.brand-logo-name {
+  font-size: var(--logo-name-size);
+  font-weight: var(--logo-name-weight);
+  line-height: var(--logo-name-line-height);
+  letter-spacing: var(--logo-name-tracking);
+}
+
+.brand-logo-name > span {
+  color: var(--logo-accent);
+}
+
+.brand-logo-subtitle {
+  color: var(--logo-subtitle);
+  font-size: var(--logo-subtitle-size);
+  font-weight: var(--logo-subtitle-weight);
+  line-height: var(--logo-subtitle-line-height);
+}
