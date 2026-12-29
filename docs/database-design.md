@@ -1,0 +1,64 @@
+# Database StockFlow Mini
+
+MySQL 8.0.45. Audit Phase 1 xác minh bốn bảng nền tảng và V1–V4. Task 15 bổ sung bảng danh mục bằng V5. MySQL kiểm tra uniqueness, khóa ngoại và trạng thái. Hibernate chạy `ddl-auto=none`.
+
+| Bảng | Cột và kiểu chính | Ràng buộc |
+| --- | --- | --- |
+| roles | id BIGINT AUTO_INCREMENT, name VARCHAR(30) | PK id, UNIQUE name và (id,name) |
+| users | id BIGINT AUTO_INCREMENT; full_name VARCHAR(100); email VARCHAR(254); password_hash VARCHAR(255); role_id BIGINT; status VARCHAR(20); created_at và updated_at DATETIME(6) | PK id, UNIQUE email, FK role_id → roles, CHECK trạng thái |
+| users, tiếp | admin_slot TINYINT generated nullable; token_version BIGINT NOT NULL DEFAULT 0; approved_by BIGINT nullable; approved_at và rejected_at DATETIME(6) nullable; rejection_reason VARCHAR(500) nullable; phone VARCHAR(20) và address VARCHAR(255) nullable | UNIQUE admin_slot, FK approved_by → users. Giá trị generated là 1 cho ADMIN và NULL cho STAFF. |
+| admin_bootstrap | id TINYINT, consumed BOOLEAN, failed_attempts INT, blocked_until DATETIME(6), admin_role_id BIGINT, admin_role_name VARCHAR(30) | PK id, CHECK id=1 và tên role ADMIN; FK (admin_role_id,admin_role_name) → roles(id,name). Hai cột đếm cũ được giữ theo lịch sử migration. |
+| flyway_schema_history | installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success | PK installed_rank, index success |
+| categories | id BIGINT AUTO_INCREMENT, code VARCHAR(30), name VARCHAR(100), description VARCHAR(500) nullable, status VARCHAR(20) mặc định ACTIVE, created_at và updated_at DATETIME(6) | PK id, UNIQUE code/name, CHECK trạng thái khớp chính xác với enum |
+
+`categories` dùng InnoDB và `utf8mb4_unicode_ci`. Unique so sánh không phân biệt hoa/thường và các dấu tương đương theo collation, chẳng hạn `Đồ uống` và `ĐO UONG` trùng nhau. CHECK dùng so sánh binary riêng để chỉ cho phép đúng `ACTIVE` và `INACTIVE`. Index `(created_at DESC, id DESC)` phục vụ danh sách ADMIN và index `(status, created_at DESC, id DESC)` phục vụ danh sách STAFF. V5 chỉ tạo schema, không seed danh mục.
+
+Task 16 tái sử dụng schema V5. Hai unique index áp dụng cả khi danh mục INACTIVE. API kiểm tra trùng trước khi ghi và ánh xạ lỗi MySQL 1062 của đúng hai khóa unique sang 409 khi request đồng thời. Backend ghi cùng một mốc UTC, chính xác microsecond, cho ngày tạo và ngày cập nhật.
+
+Task 17 tiếp tục dùng V5. ID, code, status và created_at giữ nguyên trong luồng PUT danh mục. JPA khóa theo khóa chính trong transaction và chỉ thay updated_at khi tên hoặc mô tả thay đổi. Cạnh tranh tên giữa hai ID vẫn do unique index bảo vệ. Cùng ID áp dụng last-write-wins, nên khóa dòng không phát hiện form cũ.
+
+Task 18 tiếp tục dùng V5. PATCH khóa cùng dòng với PUT. Khi trạng thái đích khác hiện tại, thao tác lưu cập nhật status và updated_at. ID, mã, tên, mô tả và created_at được giữ. Trạng thái INACTIVE vẫn chịu hai unique index. Bảng giữ cơ chế ACTIVE/INACTIVE hiện có.
+
+Task 19 dùng schema V5 cho truy vấn search, filter và pagination. `utf8mb4_unicode_ci` quyết định cách mã và tên được so sánh. Escape `!` giữ nghĩa literal cho `%`, `_` và `!` nhập từ UI. Trên MySQL 8.0.45 Test khi bảng rỗng, EXPLAIN truy vấn sort không lọc chọn `ALL` và filesort. Truy vấn lọc trạng thái, truy vấn kết hợp có phân trang và truy vấn count kết hợp chọn `idx_categories_status_created_id` với kiểu `ref`. Hai truy vấn LIKE có wildcard đầu trên code và name chọn `ALL`. Kế hoạch thực thi phản ánh dữ liệu và truy vấn tại thời điểm đo. V5 đã có index phục vụ sort và lọc trạng thái nên Task 19 giữ schema hiện tại.
+
+Chạy lại cùng nhóm EXPLAIN với 54 dòng Test cho thấy sort không lọc vẫn chọn `ALL` và filesort, ước lượng 54 dòng. Lọc ACTIVE và truy vấn kết hợp search/count dùng index trạng thái, ước lượng 31 dòng. Kế hoạch không phản ánh hiệu năng ở quy mô production.
+
+Các index nghiệp vụ hiện gồm UNIQUE email, UNIQUE admin_slot và index trên role_id, approved_by do khóa ngoại. Tìm substring trên STAFF phù hợp tập dữ liệu nhỏ, cần đo query plan khi quy mô tăng.
+
+```mermaid
+erDiagram
+    ROLES ||--o{ USERS : role
+    USERS o|--o{ USERS : approves
+    ROLES ||--o| ADMIN_BOOTSTRAP : anchors
+    USERS {
+        bigint id PK
+        bigint role_id FK
+        bigint approved_by FK
+        bigint token_version
+        tinyint admin_slot UK
+        varchar email UK
+    }
+    ROLES {
+        bigint id PK
+        varchar name UK
+    }
+    ADMIN_BOOTSTRAP {
+        tinyint id PK
+        bigint admin_role_id FK
+        boolean consumed
+    }
+    FLYWAY_SCHEMA_HISTORY {
+        int installed_rank PK
+        varchar version
+        int checksum
+    }
+    CATEGORIES {
+        bigint id PK
+        varchar code UK
+        varchar name UK
+        varchar status
+    }
+```
+
+V1 kiểm tra kết nối, V2 tạo bảng auth, V3 bổ sung duyệt/thu hồi phiên/ràng buộc ADMIN, V4 thêm contact. Migration đã áp dụng được giữ nguyên. Khi thêm migration sau này, kiểm thử trên schema riêng trước Development. Ngày giờ nghiệp vụ được ghi theo UTC, độ chính xác microsecond.
+

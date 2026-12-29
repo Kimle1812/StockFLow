@@ -18,6 +18,4 @@ final class RegistrationException extends RuntimeException {
         this.field = field;
     }
 
-    // Committing this rejection preserves the failed-attempt count.
-    static final class InvalidSetupCode extends RuntimeException {}
 }

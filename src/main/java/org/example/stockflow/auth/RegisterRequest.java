@@ -6,10 +6,9 @@ import java.util.Locale;
 public record RegisterRequest(
         @NotBlank @Size(min = 2, max = 100) String fullName,
         @NotBlank @Email @Size(max = 254) String email,
-        @NotBlank @Size(min = 8, max = 72) String password,
-        @NotBlank @Size(max = 72) String confirmPassword,
-        @NotNull @AssertTrue Boolean agreeTerms,
-        @NotBlank @Size(max = 256) String setupCode
+        @NotBlank @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_BCRYPT_BYTES) String password,
+        @NotBlank @Size(max = PasswordPolicy.MAX_BCRYPT_BYTES) String confirmPassword,
+        @NotNull @AssertTrue Boolean agreeTerms
 ) {
     public RegisterRequest {
         fullName = fullName == null ? null : fullName.strip();

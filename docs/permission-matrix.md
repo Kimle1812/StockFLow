@@ -1,0 +1,35 @@
+# Ma trận quyền StockFlow Mini
+
+| Quyền | ADMIN | STAFF | Trạng thái |
+| --- | --- | --- | --- |
+| AUTHENTICATED · GET /api/v1/auth/me | Có | Có | Đã áp dụng ở API |
+| PROFILE_READ_SELF, PROFILE_UPDATE_SELF · GET/PUT /api/v1/users/me | Có | Có | Đã áp dụng ở API và route hồ sơ |
+| PASSWORD_CHANGE_SELF · POST /api/v1/auth/change-password | Có | Có | Đã áp dụng ở API và route đổi mật khẩu |
+| ADMIN_DASHBOARD_VIEW · /admin/dashboard | Có | — | Đã áp dụng ở React |
+| STAFF_DASHBOARD_VIEW · /staff/dashboard | — | Có | Đã áp dụng ở React |
+| PRODUCT_READ, SUPPLIER_READ | Có | Có | Dự kiến |
+| CATEGORY_READ · GET /api/v1/categories | Tìm, lọc và phân trang cả hai trạng thái | Tìm và phân trang ACTIVE, yêu cầu INACTIVE trả 403 | Scope áp dụng cho content và metadata |
+| CATEGORY_STATISTICS · GET /api/v1/categories/statistics | Tổng, ACTIVE, INACTIVE | Tổng ACTIVE | Không có trường inactive cho STAFF |
+| CATEGORY_CREATE · POST /api/v1/categories | Có | — | Đã áp dụng ở API và modal |
+| CATEGORY_UPDATE · PUT /api/v1/categories/{id} | Có | — | Đã áp dụng ở API và modal |
+| CATEGORY_STATUS_UPDATE · PATCH /api/v1/categories/{id}/status | Có | — | ADMIN xác nhận trong modal |
+| PRODUCT_CREATE, PRODUCT_UPDATE, PRODUCT_DELETE | Có | — | Dự kiến |
+| CATEGORY_DELETE | — | — | Endpoint DELETE bị từ chối |
+| SUPPLIER_MANAGE | Có | — | Dự kiến |
+| INBOUND_READ, INBOUND_CREATE, INBOUND_CONFIRM | Có | Có | Dự kiến |
+| OUTBOUND_READ, OUTBOUND_CREATE, OUTBOUND_CONFIRM | Có | Có | Dự kiến |
+| INBOUND_UPDATE_DRAFT, INBOUND_CANCEL_DRAFT | Có | Có điều kiện | Dự kiến |
+| OUTBOUND_UPDATE_DRAFT, OUTBOUND_CANCEL_DRAFT | Có | Có điều kiện | Dự kiến |
+| INVENTORY_READ, INVENTORY_ALERT_VIEW | Có | Có | Dự kiến |
+| INVENTORY_ADJUST | Có | — | Dự kiến |
+| STOCK_MOVEMENT_REPORT_VIEW | Có | Có | Dự kiến |
+| REVENUE_REPORT_VIEW | Có | — | Dự kiến |
+| STAFF_ACCOUNT_READ · GET danh sách và chi tiết | Có | — | Đã áp dụng ở API và route /admin/accounts |
+| STAFF_ACCOUNT_APPROVE, STAFF_ACCOUNT_REJECT | Có | — | Đã áp dụng ở API PATCH |
+| STAFF_ACCOUNT_LOCK, STAFF_ACCOUNT_UNLOCK | Có | — | Đã áp dụng ở API PATCH |
+| EMPLOYEE_MANAGE, SYSTEM_SETTINGS_MANAGE | Có | — | Dự kiến |
+| LOGOUT · POST /api/v1/auth/logout | Có | Có | Đã áp dụng ở API và DashboardLayout |
+
+Mọi quyền API trong bảng yêu cầu tài khoản ACTIVE và JWT hợp lệ. Quyền sửa hoặc hủy phiếu nháp của STAFF sẽ kiểm tra sở hữu và trạng thái khi triển khai module. Quyền ADMIN cũng chịu quy tắc nghiệp vụ từng module.
+
+API công khai gồm `GET /api/v1/health`, `POST /api/v1/auth/login` và `POST /api/v1/auth/register`. Khởi tạo ADMIN chạy qua CLI nội bộ. Khi thêm API, khai báo rõ phương thức, đường dẫn và role trong cấu hình Spring Security rồi kiểm thử cả hai role.

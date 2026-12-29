@@ -2,48 +2,95 @@ package org.example.stockflow.auth;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
+import org.example.stockflow.category.CategoryConflict;
+import org.example.stockflow.category.CategoryController;
+import org.example.stockflow.category.CategoryNotFound;
+import org.example.stockflow.category.CategoryQueryException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
-@RestControllerAdvice(assignableTypes = AuthController.class)
+@RestControllerAdvice(assignableTypes = {AuthController.class, StaffAccountController.class, ProfileController.class,
+        ChangePasswordController.class, CategoryController.class})
 class RegistrationErrors {
     record ErrorResponse(String code, String message, Map<String, String> errors) {}
 
-    @ExceptionHandler(RegistrationException.class)
-    ResponseEntity<ErrorResponse> registrationError(RegistrationException error) {
-        return ResponseEntity.status(error.status).body(new ErrorResponse(error.code, error.getMessage(),
-                error.field == null ? Map.of() : Map.of(error.field, error.getMessage())));
+    @ExceptionHandler(CategoryConflict.class)
+    ResponseEntity<ErrorResponse> categoryConflict(CategoryConflict error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(error.code(), error.getMessage(),
+                Map.of(error.field(), error.getMessage())));
     }
 
-    @ExceptionHandler(RegistrationException.InvalidSetupCode.class)
-    ResponseEntity<ErrorResponse> invalidCode() {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(
-                "INVALID_SETUP_CODE", "Mã thiết lập không hợp lệ.", Map.of("setupCode", "Mã thiết lập không hợp lệ.")));
+    @ExceptionHandler(CategoryNotFound.class)
+    ResponseEntity<ErrorResponse> categoryNotFound(CategoryNotFound error) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse("CATEGORY_NOT_FOUND",
+                error.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(CategoryQueryException.class)
+    ResponseEntity<ErrorResponse> categoryQueryError(CategoryQueryException error) {
+        String code = error.status() == HttpStatus.FORBIDDEN ? "FORBIDDEN" : "INVALID_PARAMETER";
+        return ResponseEntity.status(error.status()).body(new ErrorResponse(code, error.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(RegistrationException.class)
+    ResponseEntity<ErrorResponse> registrationError(RegistrationException error) {
+        var response = ResponseEntity.status(error.status);
+        if (error.status == HttpStatus.UNAUTHORIZED) response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return response.body(new ErrorResponse(error.code, error.getMessage(),
+                error.field == null ? Map.of() : Map.of(error.field, error.getMessage())));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ErrorResponse> validation(MethodArgumentNotValidException error) {
+        return validationFields(error.getBindingResult().getFieldErrors());
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<ErrorResponse> methodValidation(HandlerMethodValidationException error) {
+        var fields = error.getParameterValidationResults().stream()
+                .filter(ParameterErrors.class::isInstance).map(ParameterErrors.class::cast)
+                .flatMap(result -> result.getFieldErrors().stream()).toList();
+        return fields.isEmpty() ? invalidParameter() : validationFields(fields);
+    }
+
+    private ResponseEntity<ErrorResponse> validationFields(List<FieldError> errors) {
         Map<String, String> fields = new LinkedHashMap<>();
-        for (var field : error.getBindingResult().getFieldErrors()) {
+        for (var field : errors) {
             fields.putIfAbsent(field.getField(), switch (field.getField()) {
                 case "fullName" -> "Họ và tên phải từ 2 đến 100 ký tự.";
                 case "email" -> "Vui lòng nhập email hợp lệ.";
                 case "password" -> "Mật khẩu phải từ 8 đến 72 ký tự.";
+                case "newPassword" -> "Mật khẩu mới phải từ 8 đến 72 ký tự và tối đa 72 byte UTF-8.";
+                case "currentPassword" -> "Vui lòng nhập mật khẩu hiện tại, tối đa 72 byte UTF-8.";
                 case "confirmPassword" -> "Vui lòng xác nhận mật khẩu.";
                 case "agreeTerms" -> "Vui lòng đồng ý với điều khoản.";
-                case "setupCode" -> "Vui lòng nhập mã thiết lập hợp lệ.";
+                case "reason" -> "Vui lòng nhập lý do từ chối, tối đa 500 ký tự.";
+                case "phone" -> "Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có 9 chữ số theo sau.";
+                case "address" -> "Địa chỉ tối đa 255 ký tự.";
+                case "code" -> "Mã gồm 1–30 ký tự ASCII: chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.";
+                case "name" -> "Tên danh mục bắt buộc và tối đa 100 ký tự.";
+                case "description" -> "Mô tả tối đa 500 ký tự.";
                 default -> "Giá trị không hợp lệ.";
             });
         }
-        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_ERROR", "Dữ liệu đăng ký không hợp lệ.", fields));
+        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_ERROR", "Dữ liệu gửi lên không hợp lệ.", fields));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> invalidBody() {
-        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_ERROR", "Dữ liệu đăng ký không hợp lệ.", Map.of()));
+        return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_ERROR", "Dữ liệu gửi lên không hợp lệ hoặc có trường không được hỗ trợ.", Map.of()));
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ErrorResponse> invalidParameter() {
+        return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_PARAMETER", "Tham số không hợp lệ.", Map.of()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -60,6 +107,6 @@ class RegistrationErrors {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> unexpectedError() {
         return ResponseEntity.internalServerError().body(new ErrorResponse("SERVER_ERROR",
-                "Không thể hoàn tất đăng ký. Vui lòng thử lại sau.", Map.of()));
+                "Không thể xử lý yêu cầu. Vui lòng thử lại sau.", Map.of()));
     }
 }
