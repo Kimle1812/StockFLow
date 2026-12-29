@@ -1,4 +1,4 @@
-param([switch]$CategoryQuery)
+param([switch]$CategoryQuery, [switch]$ProductList)
 
 $ErrorActionPreference = 'Stop'
 . 'D:\StockFlowConfig\stockflow-env.ps1' *> $null
@@ -12,7 +12,16 @@ if (!$jar) { throw 'Build the Spring Boot jar before running browser QA.' }
 $mysql = 'C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe'
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 $suffix = [guid]::NewGuid().ToString('N').Substring(0,12)
-$task = if ($CategoryQuery) { 'task19' } else { 'task18' }
+$task = if ($ProductList -and $env:STOCKFLOW_QA_MINIMUM_STOCK -eq '1') { 'task28' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PHASE3_METRICS -eq '1') { 'phase3-metrics' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_PAGE -eq '1') { 'task27' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_FILTER -eq '1') { 'task26' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_SEARCH -eq '1') { 'task25' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_STATUS -eq '1') { 'task24' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_UPDATE -eq '1') { 'task23' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_DETAIL -eq '1') { 'task22' }
+    elseif ($ProductList -and $env:STOCKFLOW_QA_PRODUCT_CREATE -eq '1') { 'task21' }
+    elseif ($ProductList) { 'task20' } elseif ($CategoryQuery) { 'task19' } else { 'task18' }
 $run = (New-Item -ItemType Directory -Path "$repo/build/qa/$task-$suffix").FullName
 $code = "STATUS-QA-$suffix"
 $email = "category-status-$suffix@example.com"
@@ -22,9 +31,12 @@ $env:ADMIN_BOOTSTRAP_EMAIL = $email
 $env:ADMIN_BOOTSTRAP_PASSWORD = 'Qa9!' + [guid]::NewGuid().ToString('N')
 $env:STOCKFLOW_QA_STAFF_EMAIL = $staffEmail
 $env:STOCKFLOW_QA_CATEGORY_QUERY = if ($CategoryQuery) { '1' } else { '0' }
+$env:STOCKFLOW_QA_PRODUCT_LIST = if ($ProductList) { '1' } else { '0' }
 $env:DB_URL = $env:TEST_DB_URL
 $env:DB_USERNAME = $env:TEST_DB_USERNAME
 $env:DB_PASSWORD = $env:TEST_DB_PASSWORD
+if ($task -in 'task25','task26') { $env:JWT_EXPIRATION_SECONDS = '55' }
+if ($task -in 'task27','phase3-metrics') { $env:SPRING_JPA_SHOW_SQL = 'true' }
 $env:MYSQL_PWD = $env:TEST_DB_PASSWORD
 $env:VITE_API_BASE_URL = 'http://127.0.0.1:20611/api/v1'
 $env:STOCKFLOW_FRONTEND_ORIGINS = 'http://127.0.0.1:20610'
@@ -63,7 +75,7 @@ try {
 
     $backendArgs = '-jar', ('"' + $jar.FullName + '"'), '--server.address=127.0.0.1', '--server.port=20611'
     $processes += Start-Process java.exe -ArgumentList $backendArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput "$run/backend.log" -RedirectStandardError "$run/backend-error.log"
-    $frontendArgs = '/d', '/c', 'npm.cmd run dev -- --host 127.0.0.1 --port 20610 --strictPort'
+    $frontendArgs = '/d', '/c', 'npm.cmd run dev -- --host 127.0.0.1 --port 20610 --strictPort --bypass-lock'
     $processes += Start-Process $env:ComSpec -ArgumentList $frontendArgs -WorkingDirectory "$repo/frontend" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$run/frontend.log" -RedirectStandardError "$run/frontend-error.log"
     Wait-Http "$env:VITE_API_BASE_URL/health"
     Wait-Http $frontend
@@ -87,6 +99,9 @@ try {
     } finally {
         try {
             if ($bootstrapAttempted) {
+                if ($ProductList) {
+                    Invoke-TestSql "START TRANSACTION; DELETE FROM products WHERE code LIKE 'PROD-QA-$suffix-%'; DELETE FROM categories WHERE code='PRODCAT-QA-$suffix' OR code LIKE 'DETAILCAT-QA-$suffix-%' OR code='FILTERCAT-QA-$suffix'; COMMIT;" | Out-Null
+                }
                 Invoke-TestSql "START TRANSACTION; DELETE FROM categories WHERE code='$code' OR code LIKE 'QUERY-QA-$suffix-%'; DELETE FROM users WHERE email='$staffEmail'; DELETE FROM users WHERE email='$email'; SET @removed_admin = ROW_COUNT(); UPDATE admin_bootstrap SET consumed=FALSE WHERE id=1 AND @removed_admin=1; COMMIT;" | Out-Null
                 $remaining = Invoke-TestSql "SELECT (SELECT COUNT(*) FROM categories WHERE code='$code' OR code LIKE 'QUERY-QA-$suffix-%') + (SELECT COUNT(*) FROM users WHERE email IN ('$email','$staffEmail'));"
                 if ($remaining -ne '0') { throw 'Browser QA fixture cleanup did not complete.' }

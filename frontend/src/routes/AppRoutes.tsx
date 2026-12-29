@@ -9,6 +9,7 @@ import StaffAccountsPage from '../pages/StaffAccountsPage'
 import ProfilePage from '../pages/ProfilePage'
 import ChangePasswordPage from '../pages/ChangePasswordPage'
 import CategoryPage from '../pages/CategoryPage'
+import ProductPage from '../pages/ProductPage'
 
 function RouteScroll() {
   const { pathname, hash } = useLocation()
@@ -36,6 +37,8 @@ export default function AppRoutes() {
       <Route path="/staff/change-password" element={<DashboardGuard role="STAFF"><ChangePasswordPage variant="staff" /></DashboardGuard>} />
       <Route path="/admin/categories" element={<DashboardGuard role="ADMIN"><CategoryPage variant="admin" /></DashboardGuard>} />
       <Route path="/staff/categories" element={<DashboardGuard role="STAFF"><CategoryPage variant="staff" /></DashboardGuard>} />
+      <Route path="/admin/products" element={<DashboardGuard role="ADMIN"><ProductPage variant="admin" /></DashboardGuard>} />
+      <Route path="/staff/products" element={<DashboardGuard role="STAFF"><ProductPage variant="staff" /></DashboardGuard>} />
       <Route path="*" element={<main className="not-found"><h1>Không tìm thấy trang</h1><Link to="/">Về trang chủ</Link></main>} />
     </Routes>
     </AuthProvider>

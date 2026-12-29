@@ -7,13 +7,17 @@
 | PASSWORD_CHANGE_SELF · POST /api/v1/auth/change-password | Có | Có | Đã áp dụng ở API và route đổi mật khẩu |
 | ADMIN_DASHBOARD_VIEW · /admin/dashboard | Có | — | Đã áp dụng ở React |
 | STAFF_DASHBOARD_VIEW · /staff/dashboard | — | Có | Đã áp dụng ở React |
-| PRODUCT_READ, SUPPLIER_READ | Có | Có | Dự kiến |
+| PRODUCT_READ · GET /api/v1/products | ACTIVE và INACTIVE | ACTIVE | Đã triển khai. Hai vai trò đọc giá nhập tham chiếu và giá bán trong danh sách được phép xem. |
+| SUPPLIER_READ | Có | Có | Dự kiến |
 | CATEGORY_READ · GET /api/v1/categories | Tìm, lọc và phân trang cả hai trạng thái | Tìm và phân trang ACTIVE, yêu cầu INACTIVE trả 403 | Scope áp dụng cho content và metadata |
 | CATEGORY_STATISTICS · GET /api/v1/categories/statistics | Tổng, ACTIVE, INACTIVE | Tổng ACTIVE | Không có trường inactive cho STAFF |
 | CATEGORY_CREATE · POST /api/v1/categories | Có | — | Đã áp dụng ở API và modal |
 | CATEGORY_UPDATE · PUT /api/v1/categories/{id} | Có | — | Đã áp dụng ở API và modal |
 | CATEGORY_STATUS_UPDATE · PATCH /api/v1/categories/{id}/status | Có | — | ADMIN xác nhận trong modal |
-| PRODUCT_CREATE, PRODUCT_UPDATE, PRODUCT_DELETE | Có | — | Dự kiến |
+| PRODUCT_CREATE · POST /api/v1/products | Có | — | Đã triển khai. Chỉ chọn được danh mục ACTIVE. |
+| PRODUCT_DETAIL · GET /api/v1/products/{id} | ACTIVE và INACTIVE | ACTIVE | Sản phẩm ngoài phạm vi STAFF trả cùng lỗi 404 như ID không tồn tại. |
+| PRODUCT_UPDATE · PUT /api/v1/products/{id} | Có | — | Đã triển khai cho sản phẩm ACTIVE và INACTIVE. |
+| PRODUCT_STATUS · PATCH /api/v1/products/{id}/status | Có | — | Đã triển khai, nhận ACTIVE hoặc INACTIVE. |
 | CATEGORY_DELETE | — | — | Endpoint DELETE bị từ chối |
 | SUPPLIER_MANAGE | Có | — | Dự kiến |
 | INBOUND_READ, INBOUND_CREATE, INBOUND_CONFIRM | Có | Có | Dự kiến |
@@ -33,3 +37,16 @@
 Mọi quyền API trong bảng yêu cầu tài khoản ACTIVE và JWT hợp lệ. Quyền sửa hoặc hủy phiếu nháp của STAFF sẽ kiểm tra sở hữu và trạng thái khi triển khai module. Quyền ADMIN cũng chịu quy tắc nghiệp vụ từng module.
 
 API công khai gồm `GET /api/v1/health`, `POST /api/v1/auth/login` và `POST /api/v1/auth/register`. Khởi tạo ADMIN chạy qua CLI nội bộ. Khi thêm API, khai báo rõ phương thức, đường dẫn và role trong cấu hình Spring Security rồi kiểm thử cả hai role.
+## Tìm kiếm và thống kê sản phẩm
+
+| Thao tác | ADMIN | STAFF |
+| --- | --- | --- |
+| Tìm theo mã hoặc tên | ACTIVE và INACTIVE | ACTIVE, kể cả khi danh mục INACTIVE |
+| Đọc thống kê sản phẩm | total, active, inactive | total và active đều là số ACTIVE |
+| Lọc theo danh mục | Sản phẩm trong danh mục được chọn | Chỉ sản phẩm ACTIVE trong danh mục được chọn |
+| Lọc trạng thái INACTIVE | Có quyền | 403, giữ phiên đăng nhập |
+| Danh mục cho bộ lọc | Toàn bộ với ID, tên và trạng thái | Danh mục ACTIVE và danh mục có sản phẩm ACTIVE, chỉ ID và tên |
+| Phân trang và sắp xếp | Tổng sau khi áp dụng bộ lọc | Tổng sau khi áp dụng phạm vi ACTIVE và bộ lọc |
+| Kiểm tra chính xác mã cho luồng POST | Có quyền | 403 |
+| Đọc ngưỡng tồn tối thiểu | Sản phẩm ACTIVE và INACTIVE | Sản phẩm ACTIVE trong phạm vi hiện có |
+| Đặt hoặc sửa ngưỡng qua POST/PUT | Có quyền | 403 |

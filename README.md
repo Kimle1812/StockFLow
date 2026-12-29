@@ -1,6 +1,6 @@
 # StockFlow Mini
 
-Ứng dụng quản lý kho nhỏ. Phase 1 gồm tài khoản, phân quyền và quản lý phiên. Phase 2 bổ sung tìm theo mã hoặc tên, lọc trạng thái, phân trang server và thống kê danh mục theo quyền. ADMIN có thể thêm, sửa, ngừng sử dụng và kích hoạt lại. STAFF chỉ xem danh mục ACTIVE.
+Ứng dụng quản lý kho nhỏ. Phase 1 gồm tài khoản, phân quyền và quản lý phiên. Phase 2 bổ sung quản lý danh mục. Phase 3 có danh sách, [xem chi tiết theo vai trò](docs/task-22-product-detail.md), [tạo sản phẩm](docs/task-21-product-create.md) và [chỉnh sửa sản phẩm](docs/task-23-product-update.md). Hai thao tác ghi dành cho ADMIN. STAFF xem sản phẩm ACTIVE.
 
 ## Môi trường
 
@@ -18,7 +18,7 @@ StockFlow/
 
 ## Khởi chạy local
 
-Development dùng MySQL trên cổng 3306 với schema `stockflow_mini` và tài khoản `stockflow_app`. Test dùng `stockflow_mini_test` với tài khoản `stockflow_test`. Flyway quản lý V1–V5.
+Development dùng MySQL trên cổng 3306 với schema `stockflow_mini` và tài khoản `stockflow_app`. Test dùng `stockflow_mini_test` với tài khoản `stockflow_test`. Flyway quản lý V1–V6. Xem [Task 20](docs/task-20-product-list.md) để kiểm tra danh sách sản phẩm.
 
 Trong PowerShell, nạp script cấu hình riêng trước mỗi lần chạy backend hoặc Gradle. Script cung cấp `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, các biến `TEST_DB_*`, `JWT_SECRET`, `JWT_EXPIRATION_SECONDS` và `GRADLE_USER_HOME`. `JWT_SECRET` là Base64 của khóa ngẫu nhiên 32 byte. Giữ file cấu hình và thông tin thật ngoài Git.
 
@@ -68,4 +68,14 @@ npm run lint
 Integration test kiểm tra đúng schema và tài khoản Test trước khi chạy. Xem [nghiệm thu Phase 1](docs/phase-1-acceptance.md) để kiểm tra bằng trình duyệt. Bộ đếm thử sai hiện nằm trong bộ nhớ một instance. Xem thêm [giới hạn kỹ thuật](docs/technical-debt.md).
 
 [Tài liệu API](docs/api-specification.md) · [Database](docs/database-design.md) · [Kiến trúc](docs/system-architecture.md) · [Audit Phase 2](docs/phase-2-audit-report.md) · [Nghiệm thu Phase 2](docs/phase-2-acceptance.md)
+
+[Task 25 – Tìm kiếm sản phẩm](docs/task-25-product-search.md) giải thích truy vấn MySQL, phạm vi ADMIN/STAFF, thống kê và cách chạy kiểm thử Edge.
+
+[Task 26 – Lọc sản phẩm](docs/task-26-product-filter.md) mô tả bộ lọc danh mục và trạng thái, quy tắc dropdown và các ca hồi quy tìm kiếm.
+
+[Task 27 – Phân trang và sắp xếp sản phẩm](docs/task-27-product-pagination.md) mô tả contract PageResponse, cách URL điều phối truy vấn và cách phục hồi khi trang cuối không còn dữ liệu.
+
+[Task 28 – Ngưỡng tồn kho tối thiểu](docs/task-28-product-minimum-stock.md) mô tả Flyway V7, hợp đồng tạo và sửa sản phẩm, cùng cách kiểm thử MySQL và Edge.
+
+[Tổng kết Phase 3](docs/phase-3-summary.md) · [Báo cáo audit](docs/phase-3-audit-report.md) · [Checklist nghiệm thu](docs/phase-3-acceptance.md) · [Điều kiện Phase 4](docs/phase-4-readiness.md)
 

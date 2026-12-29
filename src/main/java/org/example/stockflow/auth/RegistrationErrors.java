@@ -7,6 +7,11 @@ import org.example.stockflow.category.CategoryConflict;
 import org.example.stockflow.category.CategoryController;
 import org.example.stockflow.category.CategoryNotFound;
 import org.example.stockflow.category.CategoryQueryException;
+import org.example.stockflow.product.ProductController;
+import org.example.stockflow.product.InvalidProductKeyword;
+import org.example.stockflow.product.ProductFilterException;
+import org.example.stockflow.product.ProductCreationException;
+import org.example.stockflow.product.ProductNotFound;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -17,9 +22,34 @@ import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(assignableTypes = {AuthController.class, StaffAccountController.class, ProfileController.class,
-        ChangePasswordController.class, CategoryController.class})
+        ChangePasswordController.class, CategoryController.class, ProductController.class})
 class RegistrationErrors {
     record ErrorResponse(String code, String message, Map<String, String> errors) {}
+
+    @ExceptionHandler(ProductFilterException.class)
+    ResponseEntity<ErrorResponse> productFilterError(ProductFilterException error) {
+        String code = error.status() == HttpStatus.FORBIDDEN ? "FORBIDDEN" : "INVALID_PARAMETER";
+        return ResponseEntity.status(error.status()).body(new ErrorResponse(code, error.getMessage(),
+                Map.of(error.field(), error.getMessage())));
+    }
+
+    @ExceptionHandler(InvalidProductKeyword.class)
+    ResponseEntity<ErrorResponse> invalidProductKeyword(InvalidProductKeyword error) {
+        return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_PARAMETER", error.getMessage(),
+                Map.of("keyword", error.getMessage())));
+    }
+
+    @ExceptionHandler(ProductNotFound.class)
+    ResponseEntity<ErrorResponse> productNotFound(ProductNotFound error) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("PRODUCT_NOT_FOUND", error.getMessage(), Map.of()));
+    }
+
+    @ExceptionHandler(ProductCreationException.class)
+    ResponseEntity<ErrorResponse> productCreationError(ProductCreationException error) {
+        return ResponseEntity.status(error.status()).body(new ErrorResponse(error.code(), error.getMessage(),
+                Map.of(error.field(), error.getMessage())));
+    }
 
     @ExceptionHandler(CategoryConflict.class)
     ResponseEntity<ErrorResponse> categoryConflict(CategoryConflict error) {
@@ -75,7 +105,14 @@ class RegistrationErrors {
                 case "phone" -> "Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có 9 chữ số theo sau.";
                 case "address" -> "Địa chỉ tối đa 255 ký tự.";
                 case "code" -> "Mã gồm 1–30 ký tự ASCII: chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.";
-                case "name" -> "Tên danh mục bắt buộc và tối đa 100 ký tự.";
+                case "name" -> (field.getObjectName().equals("createProductRequest") || field.getObjectName().equals("updateProductRequest"))
+                        ? "Tên sản phẩm bắt buộc và tối đa 150 ký tự."
+                        : "Tên danh mục bắt buộc và tối đa 100 ký tự.";
+                case "unit" -> "Đơn vị tính bắt buộc và tối đa 30 ký tự.";
+                case "status" -> "Trạng thái phải là ACTIVE hoặc INACTIVE.";
+                case "minimumStock" -> "Tồn tối thiểu phải là số nguyên từ 0 đến 2147483647.";
+                case "categoryId" -> "Vui lòng chọn danh mục hợp lệ.";
+                case "purchasePrice", "sellingPrice" -> "Giá phải không âm, tối đa 13 chữ số phần nguyên và 2 chữ số thập phân.";
                 case "description" -> "Mô tả tối đa 500 ký tự.";
                 default -> "Giá trị không hợp lệ.";
             });

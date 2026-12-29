@@ -14,6 +14,12 @@ Base path `/api/v1`. Protected API nhận `Authorization: Bearer <token>`. POST 
 | PUT /users/me | ACTIVE ADMIN/STAFF | ProfileController → ProfileService | 200, Profile đã lưu |
 | GET /categories | ACTIVE ADMIN/STAFF | CategoryController → CategoryService | 200, CategoryPageResponse |
 | GET /categories/statistics | ACTIVE ADMIN/STAFF | CategoryController → CategoryService | 200, thống kê theo quyền |
+| GET /products | ACTIVE ADMIN/STAFF | ProductController → ProductService | 200, trang ProductResponse theo phạm vi vai trò |
+| GET /products/code-exists | ACTIVE ADMIN | ProductController → ProductService | 200, boolean kiểm tra chính xác mã khi cần xác nhận POST |
+| POST /products | ACTIVE ADMIN | ProductController → ProductService | 201, ProductResponse |
+| GET /products/{id} | ACTIVE ADMIN/STAFF | ProductController → ProductService | 200, ProductResponse. STAFF chỉ nhận ACTIVE. |
+| PUT /products/{id} | ACTIVE ADMIN | ProductController → ProductService | 200, ProductResponse |
+| PATCH /products/{id}/status | ACTIVE ADMIN | ProductController → ProductService | 200, ProductResponse |
 | POST /categories | ACTIVE ADMIN | CategoryController → CategoryService | 201, CategoryResponse |
 | PUT /categories/{id} | ACTIVE ADMIN | CategoryController → CategoryService | 200, CategoryResponse hiện hành |
 | PATCH /categories/{id}/status | ACTIVE ADMIN | CategoryController → CategoryService | 200, CategoryResponse hiện hành |
@@ -45,6 +51,18 @@ Query sai trả 400 `INVALID_PARAMETER`. Phiên vô hiệu trả 401. STAFF yêu
 
 **GET /categories/statistics** trả `{"total":25,"active":20,"inactive":5}` cho ADMIN và `{"total":20,"active":20}` cho STAFF. Số liệu độc lập với bộ lọc. Hai endpoint có thể phản ánh các thời điểm khác nhau nếu có thao tác ghi xen giữa.
 
+**GET /products** trả các mục có id, code, name, categoryId, categoryName, unit, purchasePrice, sellingPrice, description nullable, status, createdAt và updatedAt trong `content`. Giá là số JSON lấy từ DECIMAL. Thứ tự mặc định là createdAt DESC rồi id DESC. Sản phẩm ACTIVE thuộc danh mục INACTIVE vẫn có thể xuất hiện. Trả 200 với `content: []` khi rỗng, 401 với phiên vô hiệu, 403 với yêu cầu ngoài quyền, 500 với lỗi hệ thống chung.
+
+**POST /products** nhận code, name, categoryId, unit, purchasePrice, sellingPrice và description tùy chọn. Giá nhận số JSON dạng thập phân hoặc chuỗi thập phân như `"12.34"` để InputNumber stringMode truyền nguyên giá trị. ID, status, timestamps và trường lạ bị từ chối. Trả 201 với ProductResponse trạng thái ACTIVE. Trả 400 nếu dữ liệu sai, 401 nếu phiên vô hiệu, 403 nếu STAFF gọi, 404 `CATEGORY_NOT_FOUND`, 409 `CATEGORY_INACTIVE` hoặc `PRODUCT_CODE_ALREADY_EXISTS` và 500 chung. Lỗi theo cấu trúc code/message/errors.
+
+**GET /products/{id}** dùng ID nguyên dương trong phạm vi Long và trả một ProductResponse. Trả 400 nếu ID sai, 401 nếu phiên vô hiệu, 403 nếu không có quyền sử dụng API và 404 với `PRODUCT_NOT_FOUND` nếu sản phẩm không tồn tại trong phạm vi vai trò. Cả hai trường hợp ID thiếu và STAFF đọc INACTIVE có cùng body lỗi. Danh mục chỉ xuất hiện dưới dạng ID và tên.
+
+ADMIN có thể yêu cầu `GET /products/{id}?includeCategoryStatus=true` để nạp trạng thái danh mục hiện tại vào form sửa. Trường `categoryStatus` chỉ có khi ADMIN yêu cầu. GET mặc định giữ nguyên hợp đồng.
+
+**PUT /products/{id}** nhận `name`, `categoryId`, `unit`, `purchasePrice`, `sellingPrice` và `description` tùy chọn. Quy tắc kiểu và độ chính xác giá giống POST. Trả 200 cả khi không đổi dữ liệu. Giá tương đương về số giữ nguyên `updatedAt`. Danh mục hiện tại có thể được giữ dù INACTIVE. Chuyển sang danh mục khác yêu cầu đích ACTIVE. Trả 400 với ID/payload sai, 401 với phiên vô hiệu, 403 nếu STAFF gọi, 404 `PRODUCT_NOT_FOUND` hoặc `CATEGORY_NOT_FOUND`, 409 `CATEGORY_INACTIVE` và 500 chung khi lỗi hệ thống.
+
+**PATCH /products/{id}/status** chỉ nhận `{"status":"ACTIVE"}` hoặc `{"status":"INACTIVE"}` và trả 200 cùng ProductResponse. Gửi lại trạng thái hiện tại giữ `updatedAt`. Trả 400 với ID hoặc payload sai, 401 với phiên vô hiệu, 403 nếu STAFF gọi, 404 `PRODUCT_NOT_FOUND` và 500 `SERVER_ERROR` khi lỗi hệ thống.
+
 **PATCH /categories/{id}/status** nhận ID nguyên dương và JSON chỉ có `{"status":"INACTIVE"}` hoặc `{"status":"ACTIVE"}`. Trả toàn bộ CategoryResponse. Gửi lại cùng trạng thái giữ nguyên `updatedAt`. Trả 400 nếu JSON, trạng thái hoặc ID sai, 401 nếu phiên hết hiệu lực hoặc thiếu xác thực, 403 nếu STAFF gọi, 404 với `CATEGORY_NOT_FOUND` nếu ID hợp lệ nhưng không tồn tại, và 500 khi lỗi hệ thống.
 
 **POST /categories** nhận `{"code":"DM001","name":"Đồ uống","description":"Nhóm đồ uống"}`. Chỉ ba trường này được chấp nhận. Trim hai đầu, mã ASCII được viết hoa và giới hạn 30 ký tự, tên tối đa 100 điểm mã Unicode, mô tả tối đa 500. Mô tả thiếu hoặc trắng lưu NULL. Response 201 chứa bản ghi ACTIVE do server tạo. Dữ liệu sai nhận 400, phiên không hợp lệ nhận 401, STAFF nhận 403. Trùng mã hoặc tên nhận 409 với `CATEGORY_CODE_ALREADY_EXISTS` hoặc `CATEGORY_NAME_ALREADY_EXISTS` và lỗi ở field tương ứng, kể cả khi bản ghi cũ INACTIVE. Lỗi ghi khác trả HTTP 500 an toàn. Các method ghi còn lại tuân thủ từ chối mặc định.
@@ -53,3 +71,26 @@ Query sai trả 400 `INVALID_PARAMETER`. Phiên vô hiệu trả 401. STAFF yêu
 
 Bằng chứng: RegistrationIntegrationTest, LoginIntegrationTest, ChangePasswordIntegrationTest, StockFlowApplicationTests và Edge full journey.
 
+## Tìm kiếm và thống kê sản phẩm
+
+`GET /api/v1/products?keyword=Nước` lọc theo mã hoặc tên và theo vai trò của phiên JWT. Không khớp trả 200 với `content: []`. Keyword dài hơn 100 điểm mã Unicode sau trim trả 400 `INVALID_PARAMETER` với `errors.keyword`.
+
+`GET /api/v1/products/statistics` trả `total`, `active` và `inactive` cho ADMIN. STAFF nhận `total` và `active`, đều là số ACTIVE. Cả hai GET yêu cầu phiên hợp lệ và dùng cùng chính sách CORS với danh sách sản phẩm.
+
+### Lọc sản phẩm theo danh mục và trạng thái
+
+`GET /api/v1/products?keyword=nước&categoryId=1&status=ACTIVE` kết hợp ba điều kiện. `categoryId` là số nguyên dương trong phạm vi Long và `status` chỉ nhận ACTIVE hoặc INACTIVE. Tất cả danh mục hoặc trạng thái tương ứng với việc bỏ tham số. ID hợp lệ nhưng không có kết quả trả 200 với `content: []`. Giá trị tường minh sai trả 400 `INVALID_PARAMETER`. STAFF gửi INACTIVE nhận 403 `FORBIDDEN` và vẫn giữ phiên đăng nhập.
+
+`GET /api/v1/products/filter-options/categories` trả mảng theo tên và ID. ADMIN nhận `id`, `name`, `status` của mọi danh mục. STAFF nhận `id`, `name` của danh mục ACTIVE hoặc danh mục còn sản phẩm ACTIVE. API options và statistics độc lập với ba tham số lọc của danh sách.
+
+### Phân trang và sắp xếp sản phẩm
+
+`GET /api/v1/products?page=1&size=10&sort=name,asc` trả `content`, `page`, `size`, `totalElements`, `totalPages`, `first` và `last`. Mặc định page 0, size 10, sort `createdAt,desc`. Size hợp lệ từ 1 đến 100. Sort nhận đúng một cặp field, direction. Field hợp lệ gồm `createdAt`, `code`, `name`, `purchasePrice`, `sellingPrice`. Direction là `asc` hoặc `desc`. Mọi sort thêm ID giảm dần để phá thế bằng. Tham số sai trả 400 với trường tương ứng trong `errors`.
+
+Page vượt phạm vi trả 200 và giữ số trang đã yêu cầu, `content: []` cùng tổng đã lọc. Với tập rỗng, `totalElements` và `totalPages` bằng 0. `first` đúng khi page 0. `last` đúng khi không có trang kế tiếp, gồm cả tập rỗng và page vượt phạm vi.
+
+`GET /api/v1/products/code-exists?code=SP001` chỉ dành cho ADMIN, đối chiếu chính xác mã theo unique index. Trả boolean để modal xác nhận sau khi mất phản hồi POST. Mã sai định dạng hoặc bỏ trống trả 400.
+
+### Ngưỡng tồn kho tối thiểu
+
+ProductResponse thêm `minimumStock` dạng số nguyên cho GET danh sách, GET chi tiết, POST, PUT và PATCH trạng thái. POST và PUT nhận trường JSON `minimumStock` tùy chọn, trong khoảng 0–2147483647. Bỏ trường khi POST dùng 0. Bỏ trường khi PUT giữ giá trị hiện tại. Gửi 0 để xóa ngưỡng. Gửi null, chuỗi, boolean, object, array hoặc số thập phân trả 400 `VALIDATION_ERROR`. STAFF đọc trường này với cùng phạm vi ACTIVE hiện có. PATCH trạng thái chỉ nhận `status`.

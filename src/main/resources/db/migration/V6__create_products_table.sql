@@ -1,0 +1,21 @@
+CREATE TABLE products (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(30) NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    category_id BIGINT NOT NULL,
+    unit VARCHAR(30) NOT NULL,
+    purchase_price DECIMAL(15,2) NOT NULL,
+    selling_price DECIMAL(15,2) NOT NULL,
+    description VARCHAR(500) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    CONSTRAINT uk_products_code UNIQUE (code),
+    CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,
+    CONSTRAINT ck_products_status CHECK (CAST(status AS BINARY) IN ('ACTIVE', 'INACTIVE')),
+    CONSTRAINT ck_products_purchase_price CHECK (purchase_price >= 0),
+    CONSTRAINT ck_products_selling_price CHECK (selling_price >= 0),
+    INDEX idx_products_category (category_id),
+    INDEX idx_products_created_id (created_at DESC, id DESC),
+    INDEX idx_products_status_created_id (status, created_at DESC, id DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

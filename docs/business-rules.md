@@ -141,3 +141,90 @@ Xem [ma trận quyền](permission-matrix.md) để biết phạm vi hiện tạ
 | BR-CAT-45 | Tổng kết quả khớp truy vấn dùng cho phân trang. Thống kê tổng quan theo đúng quyền và độc lập với tìm kiếm, bộ lọc và trang hiện tại. |
 | BR-CAT-46 | UI debounce 350 ms. Thay bộ lọc, từ khóa hoặc kích thước trang sẽ về trang đầu; đổi dữ liệu làm trang vượt phạm vi sẽ về trang cuối hợp lệ. |
 | BR-CAT-47 | Hiển thị riêng trạng thái chưa có danh mục, không khớp bộ lọc và lỗi tải dữ liệu. |
+
+## Sản phẩm
+
+| ID | Quy tắc |
+| --- | --- |
+| BR-PRODUCT-01 | ID tự sinh, mã duy nhất, tên có thể trùng. |
+| BR-PRODUCT-02 | Sản phẩm thuộc đúng một danh mục tồn tại; danh mục có thể chứa nhiều sản phẩm. |
+| BR-PRODUCT-03 | Trạng thái sản phẩm là ACTIVE hoặc INACTIVE. Sản phẩm được giữ lại khi ngừng kinh doanh. |
+| BR-PRODUCT-04 | ADMIN xem cả hai trạng thái. |
+| BR-PRODUCT-05 | STAFF chỉ nhận ACTIVE từ truy vấn backend. |
+| BR-PRODUCT-06 | Trạng thái danh mục độc lập với sản phẩm. API chỉ trả ID và tên danh mục gắn với sản phẩm được phép xem. |
+| BR-PRODUCT-07 | Giá nhập tham chiếu và giá bán là DECIMAL không âm. Giá nhập tham chiếu độc lập với giá vốn phiếu nhập. |
+| BR-PRODUCT-08 | Thứ tự mặc định là created_at DESC, id DESC. |
+| BR-PRODUCT-09 | GET danh sách chỉ đọc và giữ nguyên updatedAt. |
+| BR-PRODUCT-10 | Danh sách rỗng trả 200 và []. Giao diện hiển thị “Chưa có sản phẩm”. |
+| BR-PRODUCT-11 | Tồn kho thực tế thuộc nghiệp vụ kho riêng. |
+| BR-PRODUCT-12 | Ngưỡng tối thiểu thuộc Task 28. |
+| BR-PRODUCT-13 | Task 21–28 tái sử dụng module sản phẩm. |
+| BR-PRODUCT-14 | Chỉ ADMIN được tạo sản phẩm. STAFF gọi POST nhận 403. |
+| BR-PRODUCT-15 | Mã bắt buộc, trim, viết hoa Locale.ROOT, tối đa 30 ký tự ASCII A–Z, 0–9, gạch ngang và gạch dưới. Unique áp dụng cho cả hai trạng thái. |
+| BR-PRODUCT-16 | Tên trim, bắt buộc, tối đa 150 điểm mã Unicode và được trùng nếu mã khác. |
+| BR-PRODUCT-17 | categoryId là số nguyên dương và phải trỏ tới danh mục ACTIVE trong transaction tạo. |
+| BR-PRODUCT-18 | Đơn vị tính trim, bắt buộc và tối đa 30 điểm mã Unicode. |
+| BR-PRODUCT-19 | Hai mức giá bắt buộc, không âm, tối đa 13 chữ số nguyên và 2 chữ số thập phân, xử lý bằng BigDecimal. |
+| BR-PRODUCT-20 | Mô tả trim, tối đa 500 điểm mã Unicode và lưu NULL nếu thiếu hoặc trắng. |
+| BR-PRODUCT-21 | Sản phẩm mới luôn ACTIVE. |
+| BR-PRODUCT-22 | ID, trạng thái và timestamps do hệ thống quản lý. Payload có trường ngoài hợp đồng trả 400. |
+| BR-PRODUCT-23 | Tạo sản phẩm trong một transaction, lỗi ghi rollback. |
+| BR-PRODUCT-24 | Mã trùng đồng thời được unique index giải quyết, một yêu cầu nhận 201 và yêu cầu còn lại nhận 409. |
+| BR-PRODUCT-25 | Create và đổi trạng thái danh mục khóa cùng dòng. Transaction lấy khóa sau đọc trạng thái đã commit của transaction trước. |
+| BR-PRODUCT-26 | POST tạo thông tin sản phẩm. Số lượng tồn và ngưỡng tối thiểu thuộc nghiệp vụ riêng. |
+| BR-PRODUCT-27 | Đọc chi tiết sản phẩm theo ID qua API. |
+| BR-PRODUCT-28 | ADMIN xem chi tiết cả ACTIVE và INACTIVE. |
+| BR-PRODUCT-29 | STAFF chỉ truy vấn được chi tiết sản phẩm ACTIVE. |
+| BR-PRODUCT-30 | ID hợp lệ nhưng không tồn tại và sản phẩm ngoài phạm vi STAFF đều trả 404 PRODUCT_NOT_FOUND. |
+| BR-PRODUCT-31 | Danh mục INACTIVE không làm ẩn chi tiết của sản phẩm ACTIVE. |
+| BR-PRODUCT-32 | Đọc chi tiết giữ nguyên dữ liệu, trạng thái và updatedAt. |
+| BR-PRODUCT-33 | Mỗi lần mở modal gọi GET mới. |
+| BR-PRODUCT-34 | Modal hiển thị thông tin ProductResponse ở chế độ chỉ đọc. |
+| BR-PRODUCT-35 | Chỉ ADMIN được PUT sản phẩm. |
+| BR-PRODUCT-36 | ADMIN có thể sửa sản phẩm ACTIVE và INACTIVE. |
+| BR-PRODUCT-37 | Mã sản phẩm bất biến khi sửa. |
+| BR-PRODUCT-38 | PUT thay thế toàn bộ nhóm trường tên, danh mục, đơn vị, giá nhập, giá bán và mô tả. |
+| BR-PRODUCT-39 | Tên trim, bắt buộc, tối đa 150 điểm mã Unicode và được phép trùng. |
+| BR-PRODUCT-40 | Giữ categoryId hiện tại dù INACTIVE. Đổi danh mục yêu cầu đích tồn tại và ACTIVE trong transaction. |
+| BR-PRODUCT-41 | Đơn vị tính trim, bắt buộc và tối đa 30 điểm mã Unicode. |
+| BR-PRODUCT-42 | Dùng quy tắc giá Task 21. Hai mức giá bắt buộc và không âm. |
+| BR-PRODUCT-43 | Mô tả trim, tối đa 500 điểm mã Unicode và lưu NULL nếu thiếu hoặc trắng. |
+| BR-PRODUCT-44 | Giữ ID, mã, trạng thái, ngày tạo. Backend tự gán updatedAt. |
+| BR-PRODUCT-45 | Request tương đương trả 200 và giữ updatedAt. So sánh giá theo giá trị số. |
+| BR-PRODUCT-46 | PUT trong một transaction, lỗi ghi rollback. |
+| BR-PRODUCT-47 | Cập nhật cùng sản phẩm theo thứ tự khóa dòng. Lần ghi hợp lệ sau cùng thắng. |
+| BR-PRODUCT-48 | PUT đổi danh mục khóa cùng danh mục đích với thao tác đổi trạng thái danh mục. |
+| BR-PRODUCT-49 | Sửa sản phẩm giữ số dòng, ID và thứ tự theo ngày tạo. |
+| BR-PRODUCT-50 | Sản phẩm dùng hai trạng thái ACTIVE và INACTIVE. |
+| BR-PRODUCT-51 | Chỉ ADMIN được PATCH trạng thái sản phẩm. |
+| BR-PRODUCT-52 | Ngừng kinh doanh đặt INACTIVE, giữ thông tin và ID. Chỉ trạng thái và updatedAt thay đổi. |
+| BR-PRODUCT-53 | Kinh doanh trở lại đặt ACTIVE trên cùng bản ghi và mã. |
+| BR-PRODUCT-54 | Trạng thái danh mục hiện tại độc lập với trạng thái sản phẩm. Quy tắc danh mục đích ACTIVE khi tạo hoặc chuyển vẫn áp dụng. |
+| BR-PRODUCT-55 | ADMIN xem cả hai trạng thái. STAFF chỉ thấy ACTIVE khi tải danh sách, chi tiết ngoài phạm vi trả PRODUCT_NOT_FOUND. |
+| BR-PRODUCT-56 | Unique code tiếp tục giữ mã sản phẩm INACTIVE. |
+| BR-PRODUCT-57 | PATCH gửi trạng thái đích. Nếu trạng thái đã đúng, trả 200 và giữ updatedAt. |
+| BR-PRODUCT-58 | Đổi trạng thái thực hiện trong một transaction. Lỗi ghi làm rollback. |
+| BR-PRODUCT-59 | Các PATCH cùng ID tuần tự hóa bằng khóa dòng. Trạng thái đích của lần ghi hợp lệ sau cùng được giữ. |
+| BR-PRODUCT-60 | PUT và PATCH khóa cùng Product và ghi nhóm trường riêng. |
+| BR-PRODUCT-61 | Bộ đếm lấy từ GET sau ghi, phù hợp với phạm vi vai trò. |
+| BR-PRODUCT-62 | API giữ bản ghi vật lý. |
+| BR-PRODUCT-63 | Xử lý tồn kho, lịch sử và giá vốn của sản phẩm INACTIVE thuộc nghiệp vụ kho riêng. |
+| BR-PRODUCT-64 | Keyword khớp một phần mã hoặc tên. Bỏ khoảng trắng hai đầu, giữ khoảng trắng bên trong, giới hạn 100 điểm mã Unicode sau chuẩn hóa. |
+| BR-PRODUCT-65 | So khớp theo collation MySQL hiện có. Dấu %, _ và ! trong keyword được so khớp theo nghĩa đen. |
+| BR-PRODUCT-66 | MySQL áp dụng phạm vi ACTIVE cho STAFF trước khi trả kết quả. Trạng thái danh mục độc lập. |
+| BR-PRODUCT-67 | Tìm kiếm chỉ đọc, giữ thứ tự ngày tạo và ID giảm dần. Keyword rỗng trả danh sách theo quyền. Không khớp trả HTTP 200 và mảng rỗng. |
+| BR-PRODUCT-68 | Thống kê tính trên toàn bộ phạm vi vai trò. STAFF không nhận số lượng INACTIVE. Số kết quả tìm kiếm được hiển thị riêng. |
+| BR-PRODUCT-69 | Giữ keyword sau khi thêm, sửa hoặc đổi trạng thái. Sau lưu, tải lại kết quả và thống kê. Phản hồi từ truy vấn hoặc phiên cũ không được áp dụng. |
+| BR-PRODUCT-70 | Category ID là số nguyên dương trong phạm vi Long, trạng thái chỉ nhận ACTIVE hoặc INACTIVE. Tham số bỏ trống tường minh hoặc sai định dạng trả 400. ID hợp lệ nhưng không có sản phẩm phù hợp trả 200 và mảng rỗng. |
+| BR-PRODUCT-71 | Keyword, danh mục và trạng thái kết hợp theo AND. Nhánh mã hoặc tên luôn nằm trong cùng nhóm OR bên dưới phạm vi vai trò. STAFF yêu cầu INACTIVE nhận 403 và giữ phiên. |
+| BR-PRODUCT-72 | Danh mục INACTIVE vẫn có thể chứa sản phẩm ACTIVE. Dropdown ADMIN nhận mọi danh mục. Dropdown STAFF nhận danh mục ACTIVE và danh mục INACTIVE còn ít nhất một sản phẩm ACTIVE, chỉ với ID và tên. |
+| BR-PRODUCT-73 | Dropdown và thống kê độc lập với điều kiện lọc. Danh sách giữ thứ tự ngày tạo và ID giảm dần. |
+| BR-PRODUCT-74 | URL giữ ba điều kiện sau khi lưu, Reload và Back/Forward. Đổi Select áp dụng cùng keyword đang nhập. Nếu danh mục vừa mất khỏi phạm vi, hiển thị nhãn trung tính và giữ tiêu chí cho đến khi người dùng xóa. |
+| BR-PRODUCT-75 | Phân quyền, tìm kiếm và lọc áp dụng trước sort và giới hạn trang tại MySQL. Tổng trên trang đếm theo cùng điều kiện. |
+| BR-PRODUCT-76 | Page bắt đầu từ 0, size mặc định 10 và từ 1 đến 100. Một tiêu chí sort trong whitelist và ID giảm dần bảo đảm thứ tự xác định. |
+| BR-PRODUCT-77 | Giữ điều kiện truy vấn trong URL. Thay keyword, danh mục, trạng thái, size hoặc sort đưa về page 0. Đặt lại giữ size. |
+| BR-PRODUCT-78 | POST thành công đưa về page 0. PUT và PATCH giữ page nếu hợp lệ. Khi trang không còn, ứng dụng tự phục hồi một lần và giữ các điều kiện còn lại. |
+| BR-PRODUCT-79 | Ngưỡng tồn tối thiểu là cấu hình theo đơn vị tính của sản phẩm. Giá trị là số nguyên từ 0 đến 2147483647. Giá trị 0 nghĩa là chưa thiết lập ngưỡng. |
+| BR-PRODUCT-80 | POST bỏ trường minimumStock dùng 0. PUT bỏ trường giữ giá trị hiện hành. JSON null và các kiểu khác số nguyên trả 400. |
+| BR-PRODUCT-81 | ADMIN chỉnh ngưỡng qua POST hoặc PUT theo quy tắc danh mục và trạng thái hiện hành. STAFF đọc ngưỡng trên sản phẩm ACTIVE trong phạm vi vai trò. Khi đổi đơn vị, kiểm tra lại ngưỡng và giữ nguyên lượng đã nhập. |
+| BR-PRODUCT-82 | PUT dùng transaction và khóa dòng hiện có. No-op giữ updatedAt. PATCH trạng thái giữ ngưỡng, thống kê tiếp tục đếm theo trạng thái và nghiệp vụ tồn kho thực tế chưa được áp dụng. |

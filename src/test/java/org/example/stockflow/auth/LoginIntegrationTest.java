@@ -110,6 +110,13 @@ class LoginIntegrationTest {
                 signed(subject, Instant.now().plusSeconds(300), foreign))) {
             assertUnauthorized(me(invalid));
             assertUnauthorized(categories(invalid, CATEGORIES, HttpMethod.GET));
+            assertUnauthorized(categories(invalid, "/api/v1/products", HttpMethod.GET));
+            assertUnauthorized(productKeyword(invalid, "Nước"));
+            assertUnauthorized(categories(invalid, "/api/v1/products/statistics", HttpMethod.GET));
+            assertUnauthorized(categories(invalid, "/api/v1/products/1", HttpMethod.GET));
+            assertUnauthorized(putProduct(invalid, "1", productUpdateDraft(1, "Tên thử")));
+            assertUnauthorized(patchProduct(invalid, "1", Map.of("status", "INACTIVE")));
+            assertUnauthorized(postProduct(invalid, productRaceDraft(1)));
             assertUnauthorized(categories(invalid, CATEGORIES, HttpMethod.POST));
             assertUnauthorized(patchCategory(invalid, "1", Map.of("status", "INACTIVE")));
             assertUnauthorized(putCategory(invalid, "1", Map.of("name", "Phiên không hợp lệ")));
@@ -595,6 +602,933 @@ class LoginIntegrationTest {
         }
     }
 
+    @Autowired jakarta.persistence.EntityManagerFactory entityManagers;
+
+    @Test
+    void productsEnforceVisibilityStableOrderAndFetchCategoryInOneQuery() {
+        String path = "/api/v1/products";
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        assertUnauthorized(categories(null, path, HttpMethod.GET));
+        var empty = categories(admin, path, HttpMethod.GET);
+        assertEquals(200, empty.getStatusCode().value());
+        assertTrue(empty.getBody().path("content").isArray() && empty.getBody().path("content").isEmpty());
+        var statistics = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        try {
+            insertCategory("PROD-IT-C1", "Đồ uống", "ACTIVE", "2026-01-01 08:00:00");
+            insertCategory("PROD-IT-C2", "Thực phẩm", "INACTIVE", "2026-01-01 08:00:00");
+            long first = categoryId("PROD-IT-C1"), second = categoryId("PROD-IT-C2");
+            insertProduct("PROD-IT-OLD", first, "INACTIVE", "12.34", "2026-01-01 08:00:00");
+            assertTrue(categories(staff, path, HttpMethod.GET).getBody().path("content").isEmpty());
+            insertProduct("PROD-IT-TIE1", first, "ACTIVE", "12.34", "2026-01-02 08:00:00");
+            insertProduct("PROD-IT-TIE2", second, "ACTIVE", "12.34", "2026-01-02 08:00:00");
+            var before = jdbc.queryForList("SELECT * FROM products ORDER BY id");
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            var all = categories(admin, path, HttpMethod.GET);
+            assertEquals(200, all.getStatusCode().value());
+            var rows = all.getBody().path("content");
+            assertEquals(List.of("PROD-IT-TIE2", "PROD-IT-TIE1", "PROD-IT-OLD"), categoryCodes(rows));
+            assertEquals("Thực phẩm", rows.get(0).path("categoryName").asText());
+            assertEquals(second, rows.get(0).path("categoryId").asLong());
+            assertEquals("Nước suối", rows.get(0).path("name").asText());
+            assertEquals(0, new java.math.BigDecimal("12.34").compareTo(rows.get(0).path("purchasePrice").decimalValue()));
+            assertTrue(rows.get(0).path("description").isNull());
+            assertFalse(rows.get(0).has("category"));
+            var productQueries = Arrays.stream(statistics.getQueries())
+                    .filter(query -> query.contains("from Product product")).toList();
+            assertEquals(1, productQueries.size());
+            assertEquals(1, statistics.getQueryStatistics(productQueries.get(0)).getExecutionCount());
+            assertEquals(0, statistics.getEntityStatistics("org.example.stockflow.category.Category").getFetchCount());
+            var filtered = categories(staff, path + "?role=ADMIN", HttpMethod.GET);
+            assertEquals(200, filtered.getStatusCode().value());
+            assertEquals(List.of("PROD-IT-TIE2", "PROD-IT-TIE1"), categoryCodes(filtered.getBody().path("content")));
+            assertEquals(before, jdbc.queryForList("SELECT * FROM products ORDER BY id"));
+            for (String token : List.of(admin, staff)) {
+                assertEquals(token.equals(admin) ? 400 : 403, categories(token, path, HttpMethod.POST).getStatusCode().value());
+                for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+                    assertEquals(403, categories(token, path, method).getStatusCode().value());
+                    int expectedDetail = method == HttpMethod.PUT && token.equals(admin) ? 400 : 403;
+                    assertEquals(expectedDetail, categories(token, path + "/1", method).getStatusCode().value());
+                }
+                assertEquals(404, categories(token, path + "/" + Long.MAX_VALUE, HttpMethod.GET).getStatusCode().value());
+            }
+            for (String status : List.of("LOCKED", "PENDING", "REJECTED")) {
+                jdbc.update("UPDATE users SET status=? WHERE email=?", status, STAFF);
+                assertUnauthorized(categories(staff, path, HttpMethod.GET));
+            }
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", STAFF);
+            assertEquals(200, logout(staff).getStatusCode().value());
+            assertUnauthorized(categories(staff, path, HttpMethod.GET));
+        } finally {
+            statistics.setStatisticsEnabled(false);
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", STAFF);
+            jdbc.update("DELETE FROM products WHERE code IN ('PROD-IT-OLD','PROD-IT-TIE1','PROD-IT-TIE2')");
+            jdbc.update("DELETE FROM categories WHERE code IN ('PROD-IT-C1','PROD-IT-C2')");
+        }
+    }
+
+    @Test
+    void productSearchMatchesLiteralCodeAndNameWithinRoleAndKeepsIndependentCounts() {
+        String path = "/api/v1/products";
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        var hibernate = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        try {
+            insertCategory("PROD-SEARCH-C", "Mã danh mục riêng", "INACTIVE", "2026-01-01 08:00:00");
+            long category = categoryId("PROD-SEARCH-C");
+            insertProduct("PROD-SEARCH_A", category, "ACTIVE", "12.34", "2026-01-02 08:00:00");
+            insertProduct("PROD-SEARCHXA", category, "INACTIVE", "12.34", "2026-01-02 08:00:00");
+            jdbc.update("UPDATE products SET name=?, description=? WHERE code=?", "Nước  suối 50% ! O'Reilly",
+                    "Mô tả riêng", "PROD-SEARCH_A");
+            jdbc.update("UPDATE products SET name=? WHERE code=?", "Nước cam Đồ", "PROD-SEARCHXA");
+            var before = jdbc.queryForList("SELECT * FROM products ORDER BY id");
+            hibernate.setStatisticsEnabled(true);
+            hibernate.clear();
+            for (String term : List.of("Nước", "nước", "NUOC", "nuoc", "  nuoc  ", "", " \t ")) {
+                assertEquals(List.of("PROD-SEARCHXA", "PROD-SEARCH_A"), categoryCodes(productKeyword(admin, term).getBody().path("content")), term);
+                assertEquals(List.of("PROD-SEARCH_A"), categoryCodes(productKeyword(staff, term).getBody().path("content")), term);
+            }
+            for (String term : List.of("PROD-SEARCH_A", "_A", "%", "!", "O'Reilly", "Nước  suối", "Nước  suối 50% ! O'Reilly")) {
+                assertEquals(List.of("PROD-SEARCH_A"), categoryCodes(productKeyword(admin, term).getBody().path("content")), term);
+            }
+            assertEquals(List.of("PROD-SEARCHXA"), categoryCodes(productKeyword(admin, "Đồ").getBody().path("content")));
+            var doMatches = jdbc.queryForList("SELECT code FROM products WHERE name LIKE '%do%'", String.class);
+            assertEquals(doMatches, categoryCodes(productKeyword(admin, "do").getBody().path("content")));
+            System.out.println("MySQL product collation: Nước/nước/NUOC/nuoc matched; do matches Đồ: " + !doMatches.isEmpty());
+            for (String term : List.of("PROD-SEARCHXA", "Nước cam Đồ", "Mô tả riêng", "Mã danh mục riêng",
+                    "Nước suối", "💧".repeat(100))) {
+                var empty = productKeyword(staff, term);
+                assertEquals(200, empty.getStatusCode().value(), term);
+                assertTrue(empty.getBody().path("content").isEmpty(), term);
+            }
+            var invalid = productKeyword(admin, "💧".repeat(101));
+            assertEquals(400, invalid.getStatusCode().value());
+            assertEquals("INVALID_PARAMETER", invalid.getBody().path("code").asText());
+            var scoped = categories(staff, path + "?keyword=PROD-SEARCH&role=ADMIN", HttpMethod.GET);
+            assertEquals(List.of("PROD-SEARCH_A"), categoryCodes(scoped.getBody().path("content")));
+            var adminCounts = categories(admin, path + "/statistics?keyword=missing", HttpMethod.GET);
+            assertEquals(200, adminCounts.getStatusCode().value());
+            assertEquals(2, adminCounts.getBody().path("total").asInt());
+            assertEquals(1, adminCounts.getBody().path("active").asInt());
+            assertEquals(1, adminCounts.getBody().path("inactive").asInt());
+            var staffCounts = categories(staff, path + "/statistics", HttpMethod.GET);
+            assertEquals(200, staffCounts.getStatusCode().value());
+            assertEquals(1, staffCounts.getBody().path("total").asInt());
+            assertEquals(1, staffCounts.getBody().path("active").asInt());
+            assertFalse(staffCounts.getBody().has("inactive"));
+            assertUnauthorized(productKeyword(null, "nước"));
+            assertUnauthorized(categories(null, path + "/statistics", HttpMethod.GET));
+            hibernate.clear();
+            assertEquals(200, productKeyword(admin, "nước").getStatusCode().value());
+            var queries = Arrays.stream(hibernate.getQueries()).filter(query -> query.contains("from Product product")).toList();
+            assertEquals(1, queries.size());
+            assertEquals(1, hibernate.getQueryStatistics(queries.get(0)).getExecutionCount());
+            assertEquals(0, hibernate.getEntityStatistics("org.example.stockflow.category.Category").getFetchCount());
+            assertEquals(0, hibernate.getEntityUpdateCount());
+            assertEquals(before, jdbc.queryForList("SELECT * FROM products ORDER BY id"));
+        } finally {
+            hibernate.setStatisticsEnabled(false);
+            jdbc.update("DELETE FROM products WHERE code IN ('PROD-SEARCH_A','PROD-SEARCHXA')");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-SEARCH-C'");
+        }
+    }
+
+    @Test
+    void productFiltersKeepRoleScopeAndProjectOnlyAllowedCategoryMetadata() {
+        String path = "/api/v1/products";
+        String options = path + "/filter-options/categories";
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        String timestamp = "2026-01-01 08:00:00";
+        try {
+            insertCategory("PROD-FILTER-A", "A - Danh mục trống", "ACTIVE", timestamp);
+            insertCategory("PROD-FILTER-B", "B - Có sản phẩm ACTIVE", "INACTIVE", timestamp);
+            insertCategory("PROD-FILTER-C", "C - Danh mục riêng", "INACTIVE", timestamp);
+            long empty = categoryId("PROD-FILTER-A");
+            long mixed = categoryId("PROD-FILTER-B");
+            long hidden = categoryId("PROD-FILTER-C");
+            insertProduct("PROD-FILTER-1", mixed, "ACTIVE", "10.00", timestamp);
+            insertProduct("PROD-FILTER-2", mixed, "INACTIVE", "10.00", timestamp);
+            insertProduct("PROD-FILTER-3", hidden, "INACTIVE", "10.00", timestamp);
+            var before = jdbc.queryForList("SELECT * FROM products ORDER BY id");
+
+            assertEquals(List.of("PROD-FILTER-2", "PROD-FILTER-1"),
+                    categoryCodes(categories(admin, path + "?categoryId=" + mixed, HttpMethod.GET).getBody().path("content")));
+            assertEquals(List.of("PROD-FILTER-1"), categoryCodes(categories(staff,
+                    path + "?categoryId=" + mixed + "&keyword=suoi&status=ACTIVE", HttpMethod.GET).getBody().path("content")));
+            assertEquals(List.of("PROD-FILTER-2"), categoryCodes(categories(admin,
+                    path + "?categoryId=" + mixed + "&keyword=suoi&status=INACTIVE", HttpMethod.GET).getBody().path("content")));
+            assertEquals(List.of("PROD-FILTER-3", "PROD-FILTER-2"), categoryCodes(categories(admin,
+                    path + "?status=INACTIVE", HttpMethod.GET).getBody().path("content")));
+            assertEquals(List.of("PROD-FILTER-1"), categoryCodes(categories(admin,
+                    path + "?status=ACTIVE", HttpMethod.GET).getBody().path("content")));
+            for (long id : List.of(empty, hidden, Long.MAX_VALUE)) {
+                var response = categories(staff, path + "?categoryId=" + id + "&keyword=suoi&role=ADMIN", HttpMethod.GET);
+                assertEquals(200, response.getStatusCode().value());
+                assertTrue(response.getBody().path("content").isEmpty());
+                assertEquals(403, categories(staff, path + "?categoryId=" + id + "&status=INACTIVE",
+                        HttpMethod.GET).getStatusCode().value());
+            }
+            for (String query : List.of("categoryId=", "categoryId=0", "categoryId=-1", "categoryId=1.1",
+                    "categoryId=abc", "categoryId=9223372036854775808",
+                    "status=", "status=active", "status=ALL", "status=true", "status=DELETED", "status=1")) {
+                var response = categories(admin, path + "?" + query, HttpMethod.GET);
+                assertEquals(400, response.getStatusCode().value(), query);
+                assertEquals("INVALID_PARAMETER", response.getBody().path("code").asText());
+            }
+            assertEquals(200, me(staff).getStatusCode().value());
+            assertUnauthorized(categories(null, options, HttpMethod.GET));
+            var adminOptions = categories(admin, options + "?keyword=nomatch&status=INACTIVE", HttpMethod.GET);
+            assertEquals(200, adminOptions.getStatusCode().value());
+            assertEquals(3, adminOptions.getBody().size());
+            assertEquals(empty, adminOptions.getBody().get(0).path("id").asLong());
+            assertEquals("INACTIVE", adminOptions.getBody().get(1).path("status").asText());
+            var staffOptions = categories(staff, options + "?role=ADMIN", HttpMethod.GET);
+            assertEquals(200, staffOptions.getStatusCode().value());
+            assertEquals(2, staffOptions.getBody().size());
+            assertEquals(mixed, staffOptions.getBody().get(1).path("id").asLong());
+            for (var option : staffOptions.getBody()) {
+                assertEquals(Set.of("id", "name"), option.properties().stream().map(Map.Entry::getKey)
+                        .collect(java.util.stream.Collectors.toSet()));
+            }
+            var statistics = categories(staff, path + "/statistics?categoryId=" + hidden, HttpMethod.GET).getBody();
+            assertEquals(1, statistics.path("active").asInt());
+            assertFalse(statistics.has("inactive"));
+            assertEquals(before, jdbc.queryForList("SELECT * FROM products ORDER BY id"));
+
+            long product = jdbc.queryForObject("SELECT id FROM products WHERE code='PROD-FILTER-1'", Long.class);
+            assertEquals(200, patchProduct(admin, Long.toString(product), Map.of("status", "INACTIVE")).getStatusCode().value());
+            assertEquals(1, categories(staff, options, HttpMethod.GET).getBody().size());
+            assertEquals(200, patchProduct(admin, Long.toString(product), Map.of("status", "ACTIVE")).getStatusCode().value());
+            assertEquals(staffOptions.getBody(), categories(staff, options, HttpMethod.GET).getBody());
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code LIKE 'PROD-FILTER-%'");
+            jdbc.update("DELETE FROM categories WHERE code LIKE 'PROD-FILTER-%'");
+        }
+    }
+
+    @Test
+    void productPagesCountAndSortWithinRoleAndRejectInvalidQueries() {
+        String path = "/api/v1/products";
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        String timestamp = "2026-01-01 08:00:00";
+        try {
+            insertCategory("PROD-PAGE-C", "Danh mục phân trang", "INACTIVE", timestamp);
+            long category = categoryId("PROD-PAGE-C");
+            for (int i = 1; i <= 13; i++) {
+                String code = "PROD-PAGE-" + (i < 10 ? "0" : "") + i;
+                insertProduct(code, category, i == 13 ? "INACTIVE" : "ACTIVE", String.valueOf(i % 3), timestamp);
+                jdbc.update("UPDATE products SET name=?, selling_price=? WHERE code=?", "Nhóm " + i % 4, i % 5, code);
+            }
+            var before = jdbc.queryForList("SELECT * FROM products ORDER BY id");
+            var first = categories(admin, path, HttpMethod.GET);
+            assertEquals(200, first.getStatusCode().value());
+            assertPage(first.getBody(), 0, 10, 13, 2, 10);
+            assertTrue(first.getBody().path("first").asBoolean());
+            assertFalse(first.getBody().path("last").asBoolean());
+            assertEquals("PROD-PAGE-13", first.getBody().path("content").get(0).path("code").asText());
+            var outOfRange = categories(admin, path + "?page=4&size=5", HttpMethod.GET);
+            assertPage(outOfRange.getBody(), 4, 5, 13, 3, 0);
+            assertTrue(outOfRange.getBody().path("last").asBoolean());
+            var missing = categories(admin, path + "?keyword=missing&page=3", HttpMethod.GET);
+            assertPage(missing.getBody(), 3, 10, 0, 0, 0);
+            assertFalse(missing.getBody().path("first").asBoolean());
+            assertTrue(missing.getBody().path("last").asBoolean());
+            var scoped = categories(staff, path + "?keyword=PROD-PAGE&categoryId=" + category + "&size=5&page=2&role=ADMIN",
+                    HttpMethod.GET);
+            assertPage(scoped.getBody(), 2, 5, 12, 3, 2);
+            assertTrue(scoped.getBody().path("last").asBoolean());
+            assertFalse(categoryCodes(scoped.getBody().path("content")).contains("PROD-PAGE-13"));
+            for (var entry : Map.of("createdAt", "created_at", "code", "code", "name", "name",
+                    "purchasePrice", "purchase_price", "sellingPrice", "selling_price").entrySet()) {
+                for (String direction : List.of("asc", "desc")) {
+                    var actual = new java.util.ArrayList<String>();
+                    for (int page = 0; page < 3; page++) {
+                        var response = categories(admin, path + "?size=5&page=" + page + "&sort="
+                                + entry.getKey() + "," + direction, HttpMethod.GET);
+                        assertEquals(200, response.getStatusCode().value());
+                        actual.addAll(categoryCodes(response.getBody().path("content")));
+                    }
+                    assertEquals(jdbc.queryForList("SELECT code FROM products ORDER BY " + entry.getValue() + " "
+                            + direction + ", id DESC", String.class), actual);
+                }
+            }
+            for (String query : List.of("page=", "page=-1", "page=1.1", "page=x", "page=2147483648",
+                    "page=2147483647&size=100", "size=", "size=0", "size=101", "size=-1", "size=1.5",
+                    "sort=", "sort=category.name,asc", "sort=id,asc", "sort=name,down",
+                    "sort=name,asc,id,desc", "sort=name,asc&sort=code,desc")) {
+                var response = categories(admin, path + "?" + query, HttpMethod.GET);
+                assertEquals(400, response.getStatusCode().value(), query);
+                assertEquals("INVALID_PARAMETER", response.getBody().path("code").asText());
+            }
+            String lookup = path + "/code-exists?code=";
+            assertTrue(categories(admin, lookup + "PROD-PAGE-01", HttpMethod.GET).getBody().asBoolean());
+            assertFalse(categories(admin, lookup + "PROD-PAGE", HttpMethod.GET).getBody().asBoolean());
+            assertEquals(400, categories(admin, path + "/code-exists", HttpMethod.GET).getStatusCode().value());
+            assertEquals(403, categories(staff, lookup + "PROD-PAGE-01", HttpMethod.GET).getStatusCode().value());
+            assertEquals(before, jdbc.queryForList("SELECT * FROM products ORDER BY id"));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code LIKE 'PROD-PAGE-%'");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-PAGE-C'");
+        }
+    }
+
+    private ResponseEntity<JsonNode> productKeyword(String token, String keyword) {
+        var uri = org.springframework.web.util.UriComponentsBuilder.fromUriString(http.getRootUri() + "/api/v1/products")
+                .queryParam("keyword", "{term}").encode().buildAndExpand(keyword).toUri();
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+    }
+
+    @Test
+    void productDetailUsesSameVisibilityAndErrorForHiddenAndUnknownRows() {
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        insertCategory("DETAIL-PROD-CAT", "Danh mục chi tiết thử", "INACTIVE", "2026-01-01 08:00:00");
+        long category = categoryId("DETAIL-PROD-CAT");
+        try {
+            insertProduct("DETAIL-PROD-A", category, "ACTIVE", "19.98", "2026-01-01 08:00:00");
+            insertProduct("DETAIL-PROD-I", category, "INACTIVE", "9999999999999.99", "2026-01-01 08:00:00");
+            String base = "/api/v1/products/";
+            String active = base + jdbc.queryForObject("SELECT id FROM products WHERE code='DETAIL-PROD-A'", Long.class);
+            String inactive = base + jdbc.queryForObject("SELECT id FROM products WHERE code='DETAIL-PROD-I'", Long.class);
+            var before = jdbc.queryForList("SELECT * FROM products WHERE category_id=? ORDER BY id", category);
+            assertUnauthorized(categories(null, active, HttpMethod.GET));
+            var statistics = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            ResponseEntity<JsonNode> adminActive;
+            try {
+                adminActive = categories(admin, active, HttpMethod.GET);
+                var detailQueries = Arrays.stream(statistics.getQueries())
+                        .filter(query -> query.contains("where product.id = :id")).toList();
+                assertEquals(1, detailQueries.size());
+                assertEquals(1, statistics.getQueryStatistics(detailQueries.get(0)).getExecutionCount());
+                assertEquals(0, statistics.getEntityStatistics("org.example.stockflow.category.Category").getFetchCount());
+            } finally {
+                statistics.setStatisticsEnabled(false);
+            }
+            assertEquals(200, adminActive.getStatusCode().value());
+            var visible = categories(staff, active, HttpMethod.GET);
+            assertEquals(200, visible.getStatusCode().value());
+            assertEquals(adminActive.getBody(), visible.getBody());
+            assertEquals("Danh mục chi tiết thử", visible.getBody().path("categoryName").asText());
+            assertEquals(category, visible.getBody().path("categoryId").asLong());
+            assertTrue(visible.getBody().path("description").isNull());
+            assertEquals("19.98", visible.getBody().path("purchasePrice").decimalValue().toPlainString());
+            assertEquals(13, visible.getBody().size());
+            assertEquals(0, visible.getBody().path("minimumStock").asInt(-1));
+            var adminInactive = categories(admin, inactive, HttpMethod.GET);
+            assertEquals(200, adminInactive.getStatusCode().value());
+            assertEquals("INACTIVE", adminInactive.getBody().path("status").asText());
+            assertEquals(new java.math.BigDecimal("9999999999999.99"), adminInactive.getBody().path("purchasePrice").decimalValue());
+            var hidden = categories(staff, inactive + "?role=ADMIN", HttpMethod.GET);
+            var missing = categories(staff, base + Long.MAX_VALUE, HttpMethod.GET);
+            assertEquals(404, hidden.getStatusCode().value());
+            assertEquals(404, missing.getStatusCode().value());
+            assertEquals(hidden.getBody(), missing.getBody());
+            assertEquals("PRODUCT_NOT_FOUND", hidden.getBody().path("code").asText());
+            assertEquals(404, categories(admin, base + Long.MAX_VALUE, HttpMethod.GET).getStatusCode().value());
+            for (String invalid : List.of("0", "-1", "abc", "1.2", "9223372036854775808")) {
+                assertEquals(400, categories(admin, base + invalid, HttpMethod.GET).getStatusCode().value());
+            }
+            assertEquals(before, jdbc.queryForList("SELECT * FROM products WHERE category_id=? ORDER BY id", category));
+            jdbc.update("UPDATE products SET status='INACTIVE',name='Tên mới' WHERE code='DETAIL-PROD-A'");
+            assertEquals(404, categories(staff, active, HttpMethod.GET).getStatusCode().value());
+            assertEquals("Tên mới", categories(admin, active, HttpMethod.GET).getBody().path("name").asText());
+            jdbc.update("UPDATE users SET status='LOCKED' WHERE email=?", STAFF);
+            assertUnauthorized(categories(staff, active, HttpMethod.GET));
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", STAFF);
+            assertEquals(200, logout(staff).getStatusCode().value());
+            assertUnauthorized(categories(staff, active, HttpMethod.GET));
+        } finally {
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", STAFF);
+            jdbc.update("DELETE FROM products WHERE category_id=?", category);
+            jdbc.update("DELETE FROM categories WHERE id=?", category);
+        }
+    }
+
+    @Test
+    void productSchemaEnforcesForeignKeyUniqueCodePricesAndStatus() {
+        try {
+            insertCategory("PROD-IT-DB", "Sản phẩm kiểm thử", "ACTIVE", "2026-01-01 08:00:00");
+            long category = categoryId("PROD-IT-DB");
+            insertProduct("PROD-IT-DB-1", category, "ACTIVE", "12.34", "2026-01-01 08:00:00");
+            insertProduct("PROD-IT-DB-2", category, "ACTIVE", "20.01", "2026-01-01 08:00:00");
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(DISTINCT id) FROM products WHERE category_id=?", Integer.class, category));
+            var invalid = org.springframework.dao.DataIntegrityViolationException.class;
+            assertThrows(invalid, () -> insertProduct("prod-it-db-1", category, "ACTIVE", "0", "2026-01-01 08:00:00"));
+            assertThrows(invalid, () -> insertProduct("PROD-IT-INVALID", Long.MAX_VALUE, "ACTIVE", "0", "2026-01-01 08:00:00"));
+            assertProductCheck("ck_products_status", () -> insertProduct("PROD-IT-INVALID", category, "active", "0", "2026-01-01 08:00:00"));
+            assertProductCheck("ck_products_purchase_price", () -> insertProduct("PROD-IT-INVALID", category, "ACTIVE", "-0.01", "2026-01-01 08:00:00"));
+            assertProductCheck("ck_products_selling_price", () -> jdbc.update("UPDATE products SET selling_price=-0.01 WHERE code='PROD-IT-DB-1'"));
+            assertThrows(invalid, () -> jdbc.update("DELETE FROM categories WHERE id=?", category));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code IN ('PROD-IT-DB-1','PROD-IT-DB-2','PROD-IT-INVALID')");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-IT-DB'");
+        }
+    }
+
+    private static void assertProductCheck(String constraint, org.junit.jupiter.api.function.Executable statement) {
+        var rejected = assertThrows(org.springframework.dao.DataAccessException.class, statement);
+        var sql = assertInstanceOf(java.sql.SQLException.class, rejected.getMostSpecificCause());
+        assertEquals(3819, sql.getErrorCode());
+        assertTrue(sql.getMessage().contains(constraint));
+    }
+
+    @Test
+    void productQueryFailureReturnsSafeError() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        try (var connection = jdbc.getDataSource().getConnection(); var locker = connection.createStatement()) {
+            locker.execute("LOCK TABLES products WRITE");
+            try {
+                var response = categories(admin, "/api/v1/products", HttpMethod.GET);
+                assertEquals(500, response.getStatusCode().value());
+                assertEquals("SERVER_ERROR", response.getBody().path("code").asText());
+                assertFalse(response.getBody().has("trace"));
+                var detail = categories(admin, "/api/v1/products/1", HttpMethod.GET);
+                assertEquals(500, detail.getStatusCode().value());
+                assertEquals(response.getBody(), detail.getBody());
+                assertEquals(response.getBody(), productKeyword(admin, "Nước").getBody());
+            } finally {
+                locker.execute("UNLOCK TABLES");
+            }
+        }
+        assertEquals(200, categories(admin, "/api/v1/products", HttpMethod.GET).getStatusCode().value());
+    }
+
+    @Test
+    void createsProductAndValidatesRoleCategoryFieldsAndDecimalBoundary() {
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        insertCategory("CREATE-PROD-IT", "Danh mục mới kiểm thử", "ACTIVE", "2026-01-01 00:00:00");
+        long id = categoryId("CREATE-PROD-IT");
+        var draft = Map.<String, Object>of("code", "  create-prod-it-1  ", "name", "  Nước tiếng Việt  ",
+                "categoryId", id, "unit", "  Chai  ", "purchasePrice", "9999999999999.99",
+                "sellingPrice", 0, "description", "  ");
+        try {
+            assertUnauthorized(postProduct(null, draft));
+            assertEquals(403, postProduct(staff, draft).getStatusCode().value());
+            var saved = postProduct(admin, draft);
+            assertEquals(201, saved.getStatusCode().value());
+            assertEquals("CREATE-PROD-IT-1", saved.getBody().path("code").asText());
+            assertEquals("Nước tiếng Việt", saved.getBody().path("name").asText());
+            assertEquals("Chai", saved.getBody().path("unit").asText());
+            assertEquals(id, saved.getBody().path("categoryId").asLong());
+            assertEquals("ACTIVE", saved.getBody().path("status").asText());
+            assertTrue(saved.getBody().path("description").isNull());
+            assertEquals(saved.getBody().path("createdAt"), saved.getBody().path("updatedAt"));
+            assertEquals(new java.math.BigDecimal("9999999999999.99"), jdbc.queryForObject(
+                    "SELECT purchase_price FROM products WHERE code='CREATE-PROD-IT-1'", java.math.BigDecimal.class));
+            assertEquals("PRODUCT_CODE_ALREADY_EXISTS", postProduct(admin, draft).getBody().path("code").asText());
+            jdbc.update("UPDATE products SET status='INACTIVE' WHERE code='CREATE-PROD-IT-1'");
+            assertEquals(409, postProduct(admin, draft).getStatusCode().value());
+            var next = new HashMap<>(draft);
+            next.put("code", "CREATE-PROD-IT-2");
+            assertEquals(201, postProduct(admin, next).getStatusCode().value());
+            next.put("code", "CREATE-PROD-IT-BAD");
+            for (var invalid : List.of(
+                    Map.<String, Object>of("code", " "), Map.<String, Object>of("code", "A".repeat(31)),
+                    Map.<String, Object>of("code", "A B"), Map.<String, Object>of("name", " "),
+                    Map.<String, Object>of("name", "Ộ".repeat(151)), Map.<String, Object>of("unit", " "),
+                    Map.<String, Object>of("unit", "Ộ".repeat(31)), Map.<String, Object>of("categoryId", 0),
+                    Map.<String, Object>of("categoryId", "1"), Map.<String, Object>of("categoryId", 1.1),
+                    Map.<String, Object>of("description", "ộ".repeat(501)), Map.<String, Object>of("sellingPrice", "-0.01"))) {
+                var bad = new HashMap<>(next);
+                bad.putAll(invalid);
+                assertEquals(400, postProduct(admin, bad).getStatusCode().value(), invalid.keySet().toString());
+            }
+            for (String missingField : List.of("categoryId", "purchasePrice", "sellingPrice")) {
+                var bad = new HashMap<>(next);
+                bad.remove(missingField);
+                assertEquals(400, postProduct(admin, bad).getStatusCode().value());
+            }
+            for (Object invalid : List.of("10000000000000", "3.001", "-0.01", "abc", true)) {
+                var bad = new HashMap<>(next);
+                bad.put("purchasePrice", invalid);
+                assertEquals(400, postProduct(admin, bad).getStatusCode().value());
+            }
+            for (String systemField : List.of("id", "status", "categoryName", "createdAt", "updatedAt")) {
+                var bad = new HashMap<>(next);
+                bad.put(systemField, "not allowed");
+                assertEquals(400, postProduct(admin, bad).getStatusCode().value());
+            }
+            next.put("categoryId", Long.MAX_VALUE);
+            assertEquals(404, postProduct(admin, next).getStatusCode().value());
+            next.put("categoryId", id);
+            jdbc.update("UPDATE categories SET status='INACTIVE' WHERE id=?", id);
+            var inactive = postProduct(admin, next);
+            assertEquals(409, inactive.getStatusCode().value());
+            assertEquals("CATEGORY_INACTIVE", inactive.getBody().path("code").asText());
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE category_id=?", Integer.class, id));
+            assertEquals(200, logout(admin).getStatusCode().value());
+            assertUnauthorized(postProduct(admin, draft));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE category_id=?", id);
+            jdbc.update("DELETE FROM categories WHERE id=?", id);
+        }
+    }
+
+    @Test
+    void concurrentProductCreatesAllowOnlyOneCode() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        insertCategory("CREATE-PROD-RACE-A", "Danh mục cạnh tranh A", "ACTIVE", "2026-01-01 00:00:00");
+        insertCategory("CREATE-PROD-RACE-B", "Danh mục cạnh tranh B", "ACTIVE", "2026-01-01 00:00:00");
+        long a = categoryId("CREATE-PROD-RACE-A"), b = categoryId("CREATE-PROD-RACE-B");
+        try {
+            var left = CompletableFuture.supplyAsync(() -> postProduct(admin, productRaceDraft(a)));
+            var right = CompletableFuture.supplyAsync(() -> postProduct(admin, productRaceDraft(b)));
+            assertEquals(Set.of(201, 409), Set.of(left.get(15, TimeUnit.SECONDS).getStatusCode().value(),
+                    right.get(15, TimeUnit.SECONDS).getStatusCode().value()));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE code='CREATE-PROD-RACE'", Integer.class));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code='CREATE-PROD-RACE'");
+            jdbc.update("DELETE FROM categories WHERE id IN (?,?)", a, b);
+        }
+    }
+
+    @Test
+    void productCreationObservesCategoryStatusAfterConcurrentCommit() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        insertCategory("CREATE-PROD-LOCK", "Danh mục khóa thử", "ACTIVE", "2026-01-01 00:00:00");
+        long id = categoryId("CREATE-PROD-LOCK");
+        try (var connection = jdbc.getDataSource().getConnection();
+             var update = connection.prepareStatement("UPDATE categories SET status='INACTIVE' WHERE id=?")) {
+            connection.setAutoCommit(false);
+            update.setLong(1, id);
+            update.executeUpdate();
+            var create = CompletableFuture.supplyAsync(() -> postProduct(admin, productRaceDraft(id)));
+            assertThrows(java.util.concurrent.TimeoutException.class, () -> create.get(300, TimeUnit.MILLISECONDS));
+            connection.commit();
+            assertEquals("CATEGORY_INACTIVE", create.get(10, TimeUnit.SECONDS).getBody().path("code").asText());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE category_id=?", Integer.class, id));
+
+            update.executeUpdate();
+            try {
+                var timedOut = postProduct(admin, productRaceDraft(id));
+                assertEquals(500, timedOut.getStatusCode().value());
+                assertEquals("SERVER_ERROR", timedOut.getBody().path("code").asText());
+            } finally {
+                connection.rollback();
+            }
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE category_id=?", Integer.class, id));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE category_id=?", id);
+            jdbc.update("DELETE FROM categories WHERE id=?", id);
+        }
+    }
+
+    @Test
+    void updatesProductWithoutChangingIdentityAndKeepsAnInactiveCurrentCategory() {
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        String old = "UPDATE-PROD-OLD", active = "UPDATE-PROD-ACTIVE", inactive = "UPDATE-PROD-INACTIVE";
+        try {
+            insertCategory(old, "Danh mục hiện tại", "INACTIVE", "2026-01-01 00:00:00");
+            insertCategory(active, "Danh mục đích", "ACTIVE", "2026-01-01 00:00:00");
+            insertCategory(inactive, "Danh mục ngừng khác", "INACTIVE", "2026-01-01 00:00:00");
+            long originalCategory = categoryId(old), target = categoryId(active), disabled = categoryId(inactive);
+            insertProduct("UPDATE-PROD-IT", originalCategory, "INACTIVE", "12.34", "2026-01-01 08:00:00");
+            String id = Long.toString(jdbc.queryForObject("SELECT id FROM products WHERE code='UPDATE-PROD-IT'", Long.class));
+            String url = "/api/v1/products/" + id;
+            var original = categories(admin, url, HttpMethod.GET).getBody();
+            var options = categories(admin, url + "?includeCategoryStatus=true", HttpMethod.GET).getBody();
+            assertEquals("INACTIVE", options.path("categoryStatus").asText());
+            assertFalse(original.has("categoryStatus"));
+            var noOp = new HashMap<>(productUpdateDraft(originalCategory, "  Nước suối  "));
+            noOp.put("description", " ");
+            noOp.put("sellingPrice", "5.00");
+            var statistics = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            try {
+                assertEquals(original, putProduct(admin, id, noOp).getBody());
+                assertEquals(0, statistics.getEntityStatistics("org.example.stockflow.product.Product").getUpdateCount());
+            } finally {
+                statistics.setStatisticsEnabled(false);
+            }
+            var draft = productUpdateDraft(originalCategory, "  Sản phẩm đã sửa  ");
+            assertUnauthorized(putProduct(null, id, draft));
+            assertEquals(403, putProduct(staff, id + "?role=ADMIN", draft).getStatusCode().value());
+            assertEquals(200, me(staff).getStatusCode().value());
+            var saved = putProduct(admin, id, draft);
+            assertEquals(200, saved.getStatusCode().value());
+            for (String field : List.of("id", "code", "createdAt", "status", "categoryId")) {
+                assertEquals(original.get(field), saved.getBody().get(field));
+            }
+            assertEquals("Sản phẩm đã sửa", saved.getBody().path("name").asText());
+            assertNotEquals(original.get("updatedAt"), saved.getBody().get("updatedAt"));
+            assertEquals("CATEGORY_INACTIVE", putProduct(admin, id, productUpdateDraft(disabled, "Sai đích"))
+                    .getBody().path("code").asText());
+            assertEquals("CATEGORY_NOT_FOUND", putProduct(admin, id, productUpdateDraft(Long.MAX_VALUE, "Sai đích"))
+                    .getBody().path("code").asText());
+            assertEquals("PRODUCT_NOT_FOUND", putProduct(admin, Long.toString(Long.MAX_VALUE), draft).getBody().path("code").asText());
+            for (String invalid : List.of("0", "-1", "abc", "9223372036854775808")) {
+                assertEquals(400, putProduct(admin, invalid, draft).getStatusCode().value());
+            }
+            for (String field : List.of("code", "status", "createdAt", "updatedAt", "id", "currentStock")) {
+                var invalid = new HashMap<>(draft);
+                invalid.put(field, "ignored");
+                assertEquals(400, putProduct(admin, id, invalid).getStatusCode().value());
+            }
+            var invalid = new HashMap<>(draft);
+            invalid.put("purchasePrice", "1.234");
+            assertEquals(400, putProduct(admin, id, invalid).getStatusCode().value());
+            for (var badValue : List.of(
+                    Map.<String, Object>of("name", " "), Map.<String, Object>of("name", "ệ".repeat(151)),
+                    Map.<String, Object>of("unit", " "), Map.<String, Object>of("unit", "ộ".repeat(31)),
+                    Map.<String, Object>of("purchasePrice", "-0.01"), Map.<String, Object>of("sellingPrice", "-1"),
+                    Map.<String, Object>of("sellingPrice", "10000000000000"), Map.<String, Object>of("description", "ớ".repeat(501)),
+                    Map.<String, Object>of("purchasePrice", true))) {
+                var bad = new HashMap<>(draft);
+                bad.putAll(badValue);
+                assertEquals(400, putProduct(admin, id, bad).getStatusCode().value(), badValue.keySet().toString());
+            }
+            var missingCategory = new HashMap<>(draft);
+            missingCategory.remove("categoryId");
+            assertEquals(400, putProduct(admin, id, missingCategory).getStatusCode().value());
+            assertEquals(saved.getBody(), categories(admin, url, HttpMethod.GET).getBody());
+            insertProduct("UPDATE-PROD-OTHER", target, "ACTIVE", "1.23", "2026-01-02 08:00:00");
+            var moveDraft = new HashMap<>(productUpdateDraft(target, "Nước suối"));
+            moveDraft.put("sellingPrice", "0");
+            moveDraft.put("description", null);
+            var moved = putProduct(admin, id, moveDraft);
+            assertEquals(200, moved.getStatusCode().value());
+            assertEquals(target, moved.getBody().path("categoryId").asLong());
+            assertEquals("INACTIVE", moved.getBody().path("status").asText());
+            assertEquals("Nước suối", moved.getBody().path("name").asText());
+            assertEquals(0, moved.getBody().path("sellingPrice").asInt());
+            assertTrue(moved.getBody().path("description").isNull());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE code='UPDATE-PROD-IT'", Integer.class));
+            assertEquals(List.of("UPDATE-PROD-OTHER", "UPDATE-PROD-IT"),
+                    categoryCodes(categories(admin, "/api/v1/products", HttpMethod.GET).getBody().path("content")));
+            assertEquals(200, logout(admin).getStatusCode().value());
+            assertUnauthorized(putProduct(admin, id, draft));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code IN ('UPDATE-PROD-IT','UPDATE-PROD-OTHER')");
+            jdbc.update("DELETE FROM categories WHERE code IN (?,?,?)", old, active, inactive);
+        }
+    }
+
+    @Test
+    void productUpdateWaitsForTheTargetCategoryAndSerializesConcurrentWrites() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        try {
+            insertCategory("UPDATE-RACE-OLD", "Danh mục khóa gốc", "ACTIVE", "2026-01-01 00:00:00");
+            insertCategory("UPDATE-RACE-NEXT", "Danh mục khóa đích", "ACTIVE", "2026-01-01 00:00:00");
+            long original = categoryId("UPDATE-RACE-OLD"), target = categoryId("UPDATE-RACE-NEXT");
+            insertProduct("UPDATE-RACE-PROD", original, "ACTIVE", "12.34", "2026-01-01 08:00:00");
+            String id = Long.toString(jdbc.queryForObject("SELECT id FROM products WHERE code='UPDATE-RACE-PROD'", Long.class));
+            try (var connection = jdbc.getDataSource().getConnection();
+                 var update = connection.prepareStatement("UPDATE categories SET status='INACTIVE' WHERE id=?")) {
+                connection.setAutoCommit(false);
+                update.setLong(1, target);
+                update.executeUpdate();
+                var moving = CompletableFuture.supplyAsync(() -> putProduct(admin, id, productUpdateDraft(target, "Không được ghi")));
+                assertThrows(java.util.concurrent.TimeoutException.class, () -> moving.get(300, TimeUnit.MILLISECONDS));
+                connection.commit();
+                var rejected = moving.get(10, TimeUnit.SECONDS);
+                assertEquals(409, rejected.getStatusCode().value());
+                assertEquals("CATEGORY_INACTIVE", rejected.getBody().path("code").asText());
+            }
+            assertEquals("Nước suối", jdbc.queryForObject("SELECT name FROM products WHERE code='UPDATE-RACE-PROD'", String.class));
+            var first = CompletableFuture.supplyAsync(() -> putProduct(admin, id, productUpdateDraft(original, "Bản thứ nhất")));
+            var second = CompletableFuture.supplyAsync(() -> putProduct(admin, id, productUpdateDraft(original, "Bản thứ hai")));
+            var replies = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            replies.forEach(response -> assertEquals(200, response.getStatusCode().value()));
+            var latest = replies.stream().map(ResponseEntity::getBody)
+                    .max(Comparator.comparing(row -> java.time.LocalDateTime.parse(row.path("updatedAt").asText()))).orElseThrow();
+            assertEquals(latest, categories(admin, "/api/v1/products/" + id, HttpMethod.GET).getBody());
+            String staff = loginToken(STAFF, "STAFF");
+            assertEquals(latest, categories(staff, "/api/v1/products/" + id, HttpMethod.GET).getBody());
+            try (var connection = jdbc.getDataSource().getConnection();
+                 var lock = connection.prepareStatement("SELECT id FROM products WHERE id=? FOR UPDATE")) {
+                connection.setAutoCommit(false);
+                lock.setLong(1, Long.parseLong(id));
+                try (var row = lock.executeQuery()) {
+                    assertTrue(row.next());
+                }
+                try {
+                    var timedOut = putProduct(admin, id, productUpdateDraft(original, "Không được lưu khi timeout"));
+                    assertEquals(500, timedOut.getStatusCode().value());
+                    assertEquals("SERVER_ERROR", timedOut.getBody().path("code").asText());
+                } finally {
+                    connection.rollback();
+                }
+            }
+            assertEquals(latest, categories(admin, "/api/v1/products/" + id, HttpMethod.GET).getBody());
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code='UPDATE-RACE-PROD'");
+            jdbc.update("DELETE FROM categories WHERE code IN ('UPDATE-RACE-OLD','UPDATE-RACE-NEXT')");
+        }
+    }
+
+    @Test
+    void productStatusLifecycleKeepsIdentityOrderingAndReservedCode() {
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        try {
+            insertCategory("PROD-STATUS-OFF", "Danh mục ngừng sử dụng", "INACTIVE", "2026-01-01 08:00:00");
+            long category = categoryId("PROD-STATUS-OFF");
+            insertProduct("PROD-STATUS-LIFE", category, "ACTIVE", "12.34", "2026-01-01 08:00:00");
+            insertProduct("PROD-STATUS-OTHER", category, "ACTIVE", "12.34", "2026-01-02 08:00:00");
+            jdbc.update("UPDATE products SET description='Mô tả giữ nguyên' WHERE code='PROD-STATUS-LIFE'");
+            String id = productIdForTest("PROD-STATUS-LIFE");
+            String url = "/api/v1/products/" + id;
+            var initial = categories(admin, url, HttpMethod.GET).getBody();
+            var active = Map.of("status", "ACTIVE");
+            var inactive = Map.of("status", "INACTIVE");
+            var statistics = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            try {
+                assertEquals(initial, patchProduct(admin, id, active).getBody());
+                assertEquals(0, statistics.getEntityStatistics("org.example.stockflow.product.Product").getUpdateCount());
+                var response = patchProduct(admin, id, inactive);
+                assertEquals(200, response.getStatusCode().value());
+                var stopped = response.getBody();
+                for (String field : List.of("id", "code", "name", "categoryId", "categoryName", "unit",
+                        "purchasePrice", "sellingPrice", "description", "createdAt")) {
+                    assertEquals(initial.get(field), stopped.get(field));
+                }
+                assertNotEquals(initial.get("updatedAt"), stopped.get("updatedAt"));
+                assertEquals("INACTIVE", stopped.path("status").asText());
+                assertEquals(stopped, patchProduct(admin, id, inactive).getBody());
+                assertEquals(1, statistics.getEntityStatistics("org.example.stockflow.product.Product").getUpdateCount());
+                assertEquals(stopped, categories(admin, url, HttpMethod.GET).getBody());
+                assertEquals(404, categories(staff, url, HttpMethod.GET).getStatusCode().value());
+                assertEquals(List.of("PROD-STATUS-OTHER"), categoryCodes(categories(staff, "/api/v1/products", HttpMethod.GET).getBody().path("content")));
+                var duplicate = new HashMap<>(productRaceDraft(category));
+                duplicate.put("code", "PROD-STATUS-LIFE");
+                var rejected = postProduct(admin, duplicate);
+                assertEquals(409, rejected.getStatusCode().value());
+                assertEquals("PRODUCT_CODE_ALREADY_EXISTS", rejected.getBody().path("code").asText());
+                var resumed = patchProduct(admin, id, active);
+                assertEquals(200, resumed.getStatusCode().value());
+                assertEquals("ACTIVE", resumed.getBody().path("status").asText());
+                assertNotEquals(stopped.get("updatedAt"), resumed.getBody().get("updatedAt"));
+                assertEquals(resumed.getBody(), categories(staff, url, HttpMethod.GET).getBody());
+                var ordering = List.of("PROD-STATUS-OTHER", "PROD-STATUS-LIFE");
+                assertEquals(ordering, categoryCodes(categories(admin, "/api/v1/products", HttpMethod.GET).getBody().path("content")));
+                assertEquals(ordering, categoryCodes(categories(staff, "/api/v1/products", HttpMethod.GET).getBody().path("content")));
+                assertEquals("INACTIVE", jdbc.queryForObject("SELECT status FROM categories WHERE id=?", String.class, category));
+                assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE category_id=?", Integer.class, category));
+            } finally {
+                statistics.setStatisticsEnabled(false);
+            }
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code IN ('PROD-STATUS-LIFE','PROD-STATUS-OTHER')");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-STATUS-OFF'");
+        }
+    }
+
+    @Test
+    void productStatusRejectsInvalidPayloadIdsAndUnauthorizedSessions() {
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        try {
+            insertCategory("PROD-STATUS-VAL", "Danh mục kiểm tra trạng thái", "ACTIVE", "2026-01-01 08:00:00");
+            insertProduct("PROD-STATUS-VAL", categoryId("PROD-STATUS-VAL"), "ACTIVE", "0", "2026-01-01 08:00:00");
+            String id = productIdForTest("PROD-STATUS-VAL");
+            var target = Map.of("status", "INACTIVE");
+            var before = jdbc.queryForMap("SELECT * FROM products WHERE code='PROD-STATUS-VAL'");
+            assertUnauthorized(patchProduct(null, id, target));
+            assertEquals(403, patchProduct(staff, id, target, "?role=ADMIN").getStatusCode().value());
+            assertEquals(200, me(staff).getStatusCode().value());
+            String url = "/api/v1/products/" + id;
+            assertEquals(403, categories(admin, url, HttpMethod.DELETE).getStatusCode().value());
+            assertEquals(403, categories(staff, url, HttpMethod.DELETE).getStatusCode().value());
+            for (String invalid : List.of("0", "-1", "abc", "1.2", "9223372036854775808")) {
+                assertEquals(400, patchProduct(admin, invalid, target).getStatusCode().value());
+            }
+            var notFound = patchProduct(admin, Long.toString(Long.MAX_VALUE), target);
+            assertEquals(404, notFound.getStatusCode().value());
+            assertEquals("PRODUCT_NOT_FOUND", notFound.getBody().path("code").asText());
+            assertEquals(400, patchProduct(admin, id, Map.of()).getStatusCode().value());
+            var nullStatus = new HashMap<String, Object>();
+            nullStatus.put("status", null);
+            assertEquals(400, patchProduct(admin, id, nullStatus).getStatusCode().value());
+            for (Object invalid : List.of("", "inactive", " ACTIVE ", "DELETED", 1, true, Map.of(), List.of("ACTIVE"))) {
+                assertEquals(400, patchProduct(admin, id, Map.of("status", invalid)).getStatusCode().value());
+            }
+            for (String field : List.of("code", "name", "purchasePrice", "sellingPrice", "categoryId",
+                    "createdAt", "updatedAt", "currentStock", "minimumStock", "id")) {
+                assertEquals(400, patchProduct(admin, id, Map.of("status", "INACTIVE", field, 1)).getStatusCode().value());
+            }
+            jdbc.update("UPDATE users SET status='LOCKED' WHERE email=?", ADMIN);
+            assertUnauthorized(patchProduct(admin, id, target));
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", ADMIN);
+            assertEquals(200, logout(admin).getStatusCode().value());
+            assertUnauthorized(patchProduct(admin, id, target));
+            assertEquals(before, jdbc.queryForMap("SELECT * FROM products WHERE code='PROD-STATUS-VAL'"));
+        } finally {
+            jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", ADMIN);
+            jdbc.update("DELETE FROM products WHERE code='PROD-STATUS-VAL'");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-STATUS-VAL'");
+        }
+    }
+
+    @Test
+    void concurrentProductStatusAndDetailsUseSameLockAndTimeoutKeepsRow() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        try {
+            insertCategory("PROD-STATUS-RACE", "Danh mục kiểm tra cạnh tranh trạng thái", "ACTIVE", "2026-01-01 08:00:00");
+            long category = categoryId("PROD-STATUS-RACE");
+            insertProduct("PROD-STATUS-RACE", category, "ACTIVE", "12.34", "2026-01-01 08:00:00");
+            String id = productIdForTest("PROD-STATUS-RACE");
+            var active = Map.of("status", "ACTIVE");
+            var inactive = Map.of("status", "INACTIVE");
+            var sameFirst = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, inactive));
+            var sameSecond = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, inactive));
+            var stopped = sameFirst.get(10, TimeUnit.SECONDS);
+            var repeated = sameSecond.get(10, TimeUnit.SECONDS);
+            assertEquals(200, stopped.getStatusCode().value());
+            assertEquals(200, repeated.getStatusCode().value());
+            assertEquals(stopped.getBody(), repeated.getBody());
+            var activate = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, active));
+            var edit = CompletableFuture.supplyAsync(() -> putProduct(admin, id, productUpdateDraft(category, "Tên sửa cùng PATCH")));
+            assertEquals(200, activate.get(10, TimeUnit.SECONDS).getStatusCode().value());
+            assertEquals(200, edit.get(10, TimeUnit.SECONDS).getStatusCode().value());
+            var row = categories(admin, "/api/v1/products/" + id, HttpMethod.GET).getBody();
+            assertEquals("ACTIVE", row.path("status").asText());
+            assertEquals("Tên sửa cùng PATCH", row.path("name").asText());
+            var off = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, inactive));
+            var on = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, active));
+            var replies = List.of(off.get(10, TimeUnit.SECONDS), on.get(10, TimeUnit.SECONDS));
+            replies.forEach(response -> assertEquals(200, response.getStatusCode().value()));
+            var latest = replies.stream().map(ResponseEntity::getBody)
+                    .max(Comparator.comparing(body -> java.time.LocalDateTime.parse(body.path("updatedAt").asText())))
+                    .orElseThrow();
+            assertEquals(latest, categories(admin, "/api/v1/products/" + id, HttpMethod.GET).getBody());
+            var before = jdbc.queryForMap("SELECT * FROM products WHERE code='PROD-STATUS-RACE'");
+            try (var connection = jdbc.getDataSource().getConnection();
+                 var lock = connection.prepareStatement("SELECT id FROM products WHERE id=? FOR UPDATE")) {
+                connection.setAutoCommit(false);
+                lock.setLong(1, Long.parseLong(id));
+                try (var lockedRow = lock.executeQuery()) { assertTrue(lockedRow.next()); }
+                try {
+                    var failure = patchProduct(admin, id, Map.of("status",
+                            latest.path("status").asText().equals("ACTIVE") ? "INACTIVE" : "ACTIVE"));
+                    assertEquals(500, failure.getStatusCode().value());
+                    assertEquals("SERVER_ERROR", failure.getBody().path("code").asText());
+                } finally {
+                    connection.rollback();
+                }
+            }
+            assertEquals(before, jdbc.queryForMap("SELECT * FROM products WHERE code='PROD-STATUS-RACE'"));
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code='PROD-STATUS-RACE'");
+            jdbc.update("DELETE FROM categories WHERE code='PROD-STATUS-RACE'");
+        }
+    }
+
+    private String productIdForTest(String code) {
+        return Long.toString(jdbc.queryForObject("SELECT id FROM products WHERE code=?", Long.class, code));
+    }
+
+    private ResponseEntity<JsonNode> patchProduct(String token, String id, Map<String, ?> request) {
+        return patchProduct(token, id, request, "");
+    }
+
+    private ResponseEntity<JsonNode> patchProduct(String token, String id, Map<String, ?> request, String query) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/products/" + id + "/status" + query, HttpMethod.PATCH,
+                new HttpEntity<>(request, headers), JsonNode.class);
+    }
+
+    @Test
+    void minimumStockUsesStrictIntegersPreservesOmittedValuesAndSharesProductLock() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        String path = "/api/v1/products";
+        try {
+            insertCategory("MIN-IT-C", "Ngưỡng tồn QA", "ACTIVE", "2026-01-01 00:00:00");
+            long category = categoryId("MIN-IT-C");
+            var draft = new HashMap<>(productRaceDraft(category));
+            draft.put("code", "MIN-IT-A");
+            var created = postProduct(admin, draft);
+            assertEquals(201, created.getStatusCode().value());
+            assertEquals(0, created.getBody().path("minimumStock").asInt(-1));
+            draft.put("code", "MIN-IT-B");
+            draft.put("minimumStock", 12);
+            var positive = postProduct(admin, draft);
+            assertEquals(201, positive.getStatusCode().value());
+            assertEquals(12, positive.getBody().path("minimumStock").asInt(-1));
+            String id = positive.getBody().path("id").asText();
+            String detail = path + "/" + id;
+            var update = new HashMap<>(productUpdateDraft(category, "Ngưỡng đã sửa"));
+            var retained = putProduct(admin, id, update);
+            assertEquals(200, retained.getStatusCode().value());
+            assertEquals(12, retained.getBody().path("minimumStock").asInt(-1));
+            update.put("minimumStock", 12);
+            assertEquals(retained.getBody(), putProduct(admin, id, update).getBody());
+            assertEquals(403, putProduct(staff, id, update).getStatusCode().value());
+            assertEquals(403, postProduct(staff, draft).getStatusCode().value());
+            assertEquals(12, categories(staff, detail, HttpMethod.GET).getBody().path("minimumStock").asInt(-1));
+            var list = categories(staff, path + "?keyword=MIN-IT-B&size=1", HttpMethod.GET);
+            assertEquals(12, list.getBody().path("content").get(0).path("minimumStock").asInt(-1));
+            assertFalse(list.getBody().path("content").get(0).has("currentStock"));
+            draft.put("code", "MIN-IT-INVALID");
+            for (Object invalid : Arrays.asList(null, -1, 1.0, 1.5, 2147483648L, true, "1", "", Map.of("x", 1), List.of(1))) {
+                draft.put("minimumStock", invalid);
+                update.put("minimumStock", invalid);
+                assertEquals(400, postProduct(admin, draft).getStatusCode().value(), String.valueOf(invalid));
+                assertEquals(400, putProduct(admin, id, update).getStatusCode().value(), String.valueOf(invalid));
+            }
+            assertEquals(retained.getBody(), categories(admin, detail, HttpMethod.GET).getBody());
+            assertProductCheck("chk_products_minimum_stock",
+                    () -> jdbc.update("UPDATE products SET minimum_stock=-1 WHERE code='MIN-IT-B'"));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> jdbc.update("UPDATE products SET minimum_stock=NULL WHERE code='MIN-IT-B'"));
+
+            update.put("minimumStock", Integer.MAX_VALUE);
+            var edited = CompletableFuture.supplyAsync(() -> putProduct(admin, id, update));
+            var stopped = CompletableFuture.supplyAsync(() -> patchProduct(admin, id, Map.of("status", "INACTIVE")));
+            assertEquals(200, edited.get(15, TimeUnit.SECONDS).getStatusCode().value());
+            assertEquals(200, stopped.get(15, TimeUnit.SECONDS).getStatusCode().value());
+            var result = categories(admin, detail, HttpMethod.GET).getBody();
+            assertEquals(Integer.MAX_VALUE, result.path("minimumStock").asInt(-1));
+            assertEquals("INACTIVE", result.path("status").asText());
+            assertEquals(404, categories(staff, detail, HttpMethod.GET).getStatusCode().value());
+            jdbc.update("UPDATE categories SET status='INACTIVE' WHERE id=?", category);
+            update.put("minimumStock", 0);
+            var cleared = putProduct(admin, id, update);
+            assertEquals(200, cleared.getStatusCode().value());
+            assertEquals(0, cleared.getBody().path("minimumStock").asInt(-1));
+            assertNotEquals(result.path("updatedAt"), cleared.getBody().path("updatedAt"));
+            assertEquals("INACTIVE", cleared.getBody().path("status").asText());
+        } finally {
+            jdbc.update("DELETE FROM products WHERE code IN ('MIN-IT-A','MIN-IT-B','MIN-IT-INVALID')");
+            jdbc.update("DELETE FROM categories WHERE code='MIN-IT-C'");
+        }
+    }
+
+    private Map<String, Object> productUpdateDraft(long category, String name) {
+        return Map.of("name", name, "categoryId", category, "unit", "Chai", "purchasePrice", "12.34", "sellingPrice", "5");
+    }
+
+    private ResponseEntity<JsonNode> putProduct(String token, String id, Map<String, Object> request) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/products/" + id, HttpMethod.PUT, new HttpEntity<>(request, headers), JsonNode.class);
+    }
+
+    private Map<String, Object> productRaceDraft(long category) {
+        return Map.of("code", "CREATE-PROD-RACE", "name", "Sản phẩm cạnh tranh", "unit", "Chai",
+                "categoryId", category, "purchasePrice", 10, "sellingPrice", 5);
+    }
+
+    private ResponseEntity<JsonNode> postProduct(String token, Map<String, Object> request) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/products", HttpMethod.POST, new HttpEntity<>(request, headers), JsonNode.class);
+    }
+
+    private void insertProduct(String code, long category, String status, String price, String timestamp) {
+        jdbc.update("""
+                INSERT INTO products(code,name,category_id,unit,purchase_price,selling_price,status,created_at,updated_at)
+                VALUES (?, 'Nước suối', ?, 'Chai', ?, 5.00, ?, ?, ?)
+                """, code, category, new java.math.BigDecimal(price), status, timestamp, timestamp);
+    }
+
     private void insertCategory(String code, String name, String status, String timestamp) {
         jdbc.update("""
                 INSERT INTO categories(code,name,status,created_at,updated_at)
@@ -973,6 +1907,8 @@ class LoginIntegrationTest {
         jdbc.update("UPDATE users SET status='LOCKED' WHERE email=?", STAFF);
         try {
             assertEquals(HttpStatus.UNAUTHORIZED, me(token).getStatusCode());
+            assertUnauthorized(productKeyword(token, "Nước"));
+            assertUnauthorized(categories(token, "/api/v1/products/statistics", HttpMethod.GET));
         } finally {
             jdbc.update("UPDATE users SET status='ACTIVE' WHERE email=?", STAFF);
         }

@@ -23,6 +23,21 @@ Task 19 dùng schema V5 cho truy vấn search, filter và pagination. `utf8mb4_u
 
 Chạy lại cùng nhóm EXPLAIN với 54 dòng Test cho thấy sort không lọc vẫn chọn `ALL` và filesort, ước lượng 54 dòng. Lọc ACTIVE và truy vấn kết hợp search/count dùng index trạng thái, ước lượng 31 dòng. Kế hoạch không phản ánh hiệu năng ở quy mô production.
 
+## Sản phẩm (V6)
+
+`products` dùng InnoDB, utf8mb4_unicode_ci, timestamp DATETIME(6) và giá DECIMAL(15,2). Mã có unique index. CHECK yêu cầu trạng thái chính xác và hai mức giá không âm. Index category_id phục vụ FK RESTRICT; hai index created_at/id và status/created_at/id phục vụ hai luồng đọc.
+
+Task 21 tái sử dụng V6. Create khóa dòng danh mục theo PK trước khi ghi sản phẩm và giữ khóa tới commit. Đổi trạng thái danh mục dùng cùng khóa. Unique code xử lý cạnh tranh kể cả khi hai request chọn hai danh mục khác nhau.
+
+Task 22 đọc theo PK products.id, fetch join bảng categories và lọc trạng thái sản phẩm trong truy vấn theo vai trò. Schema và index V6 đáp ứng truy vấn này.
+
+Task 24 giữ V6. PATCH khóa Product theo PK giống PUT. Mỗi lần đổi trạng thái chỉ cập nhật status và updated_at. Unique code và quan hệ category_id tiếp tục áp dụng với sản phẩm INACTIVE.
+
+```mermaid
+erDiagram
+  CATEGORIES ||--o{ PRODUCTS : category_id
+```
+
 Các index nghiệp vụ hiện gồm UNIQUE email, UNIQUE admin_slot và index trên role_id, approved_by do khóa ngoại. Tìm substring trên STAFF phù hợp tập dữ liệu nhỏ, cần đo query plan khi quy mô tăng.
 
 ```mermaid
@@ -62,3 +77,14 @@ erDiagram
 
 V1 kiểm tra kết nối, V2 tạo bảng auth, V3 bổ sung duyệt/thu hồi phiên/ràng buộc ADMIN, V4 thêm contact. Migration đã áp dụng được giữ nguyên. Khi thêm migration sau này, kiểm thử trên schema riêng trước Development. Ngày giờ nghiệp vụ được ghi theo UTC, độ chính xác microsecond.
 
+## Tìm kiếm sản phẩm
+
+Task 25 dùng lại products và categories của Flyway V6. Mã và tên dùng `utf8mb4_unicode_ci`. Truy vấn dùng LIKE chứa chuỗi con, giữ các index hiện tại và thứ tự `created_at DESC, id DESC`. MySQL COUNT theo status phục vụ thống kê.
+
+Task 26 dùng `idx_products_category`, `idx_products_status_created_id` và FK hiện có làm đầu vào cho optimizer. Lọc danh mục áp dụng theo khóa ngoại của sản phẩm. Projection cho dropdown STAFF dùng EXISTS kiểm tra có sản phẩm ACTIVE, tránh lặp danh mục. Không đổi schema hay collation.
+
+Task 27 dùng Pageable để sinh ORDER BY và giới hạn trang trong MySQL. Fetch join Category là quan hệ nhiều-một. Count query dùng cùng biểu thức lọc và quyền, không fetch join. Các sort theo tên và giá có thể cần filesort. Kiểm tra mã chính xác dùng unique index hiện có.
+
+### Flyway V7 — Ngưỡng tồn tối thiểu
+
+`products.minimum_stock` là INT có dấu, NOT NULL, DEFAULT 0 và CHECK `minimum_stock >= 0`. Flyway thêm cột và constraint trong một ALTER TABLE. Bản ghi hiện có nhận 0. Đối chiếu migration chỉ so các cột đã có ở V6 và xác minh cột mới riêng.

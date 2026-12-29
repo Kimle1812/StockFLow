@@ -121,7 +121,14 @@ try {
   await command('Network.enable')
   await command('Page.enable')
   await command('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
-  if (process.env.STOCKFLOW_QA_CATEGORY_QUERY === '1') {
+  if (process.env.STOCKFLOW_QA_PRODUCT_LIST === '1') {
+    const { runProductListChecks } = await import('./product-list-browser.mjs')
+    await runProductListChecks({
+      command, evaluate, until, screenshot, loginInBrowser, api, frontend, email, staffEmail, code, output,
+      observe: listener => { queryObserver = listener },
+      intercept: listener => { queryInterceptor = listener },
+    })
+  } else if (process.env.STOCKFLOW_QA_CATEGORY_QUERY === '1') {
     await command('Page.navigate', { url: frontend + '/login' })
     await until(`location.origin === ${JSON.stringify(frontend)}`, 'frontend origin')
     const { runCategoryQueryChecks } = await import('./category-query-browser.mjs')

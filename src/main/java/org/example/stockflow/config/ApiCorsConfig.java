@@ -26,6 +26,18 @@ class ApiCorsConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST").allowedHeaders("Authorization", "Content-Type");
         registry.addMapping("/api/v1/categories/statistics").allowedOrigins(origins)
                 .allowedMethods("GET").allowedHeaders("Authorization");
+        registry.addMapping("/api/v1/products").allowedOrigins(origins)
+                .allowedMethods("GET", "POST").allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/api/v1/products/statistics").allowedOrigins(origins)
+                .allowedMethods("GET").allowedHeaders("Authorization");
+        registry.addMapping("/api/v1/products/code-exists").allowedOrigins(origins)
+                .allowedMethods("GET").allowedHeaders("Authorization");
+        registry.addMapping("/api/v1/products/filter-options/categories").allowedOrigins(origins)
+                .allowedMethods("GET").allowedHeaders("Authorization");
+        registry.addMapping("/api/v1/products/{id}").allowedOrigins(origins)
+                .allowedMethods("GET", "PUT").allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/api/v1/products/{id}/status").allowedOrigins(origins)
+                .allowedMethods("PATCH").allowedHeaders("Authorization", "Content-Type");
         registry.addMapping("/api/v1/categories/{id}").allowedOrigins(origins)
                 .allowedMethods("PUT").allowedHeaders("Authorization", "Content-Type");
         registry.addMapping("/api/v1/categories/{id}/status").allowedOrigins(origins)

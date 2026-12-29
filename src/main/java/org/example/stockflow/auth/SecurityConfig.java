@@ -60,6 +60,13 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/statistics")
                         .hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/code-exists").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/statistics",
+                                "/api/v1/products/filter-options/categories",
+                                "/api/v1/products/{id}").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/products/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/{id}/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/categories").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/categories/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/categories/{id}/status").hasRole("ADMIN")

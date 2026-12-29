@@ -41,8 +41,10 @@ export default function DashboardLayout({ variant, children }: { variant: Dashbo
   const onProfilePage = pathname === `/${variant}/profile`
   const onPasswordPage = pathname === `/${variant}/change-password`
   const onCategoriesPage = pathname === `/${variant}/categories`
-  const selectedMenu = onCategoriesPage ? 'Danh mục' : onAccountsPage ? 'Tài khoản & quyền' : 'Tổng quan'
+  const onProductsPage = pathname === `/${variant}/products`
+  const selectedMenu = onProductsPage ? 'Sản phẩm' : onCategoriesPage ? 'Danh mục' : onAccountsPage ? 'Tài khoản & quyền' : 'Tổng quan'
   const pageTitle = onCategoriesPage ? 'Quản lý danh mục'
+    : onProductsPage ? 'Quản lý sản phẩm'
     : onPasswordPage ? 'Đổi mật khẩu'
     : onProfilePage ? 'Thông tin cá nhân'
     : selectedMenu
@@ -51,6 +53,7 @@ export default function DashboardLayout({ variant, children }: { variant: Dashbo
     setNotice('')
     if (key === 'Tổng quan') void navigate(`/${variant}/dashboard`)
     else if (key === 'Danh mục') void navigate(`/${variant}/categories`)
+    else if (key === 'Sản phẩm') void navigate(`/${variant}/products`)
     else if (key === 'Tài khoản & quyền' && variant === 'admin') void navigate('/admin/accounts')
     else setNotice(`${key} sẽ được triển khai ở giai đoạn tiếp theo.`)
   }

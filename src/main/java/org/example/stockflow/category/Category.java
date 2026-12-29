@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "categories")
-class Category {
+public class Category {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -51,11 +51,11 @@ class Category {
         this.updatedAt = now;
     }
 
-    Long getId() { return id; }
+    public Long getId() { return id; }
     String getCode() { return code; }
-    String getName() { return name; }
+    public String getName() { return name; }
     String getDescription() { return description; }
-    CategoryStatus getStatus() { return status; }
+    public CategoryStatus getStatus() { return status; }
     LocalDateTime getCreatedAt() { return createdAt; }
     LocalDateTime getUpdatedAt() { return updatedAt; }
 }
