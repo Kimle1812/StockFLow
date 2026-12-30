@@ -240,3 +240,22 @@ Xem [ma trận quyền](permission-matrix.md) để biết phạm vi hiện tạ
 | BR-SUPPLIER-05 | Keyword tìm chuỗi con theo mã, tên, điện thoại hoặc email. Các ký tự wildcard được so khớp theo nghĩa đen. STAFF yêu cầu INACTIVE nhận 403. |
 | BR-SUPPLIER-06 | Danh sách sắp theo thời gian tạo và ID giảm dần. Phân trang và đếm áp dụng cùng bộ lọc tại MySQL. Thống kê toàn phạm vi vai trò độc lập với bộ lọc. |
 | BR-SUPPLIER-07 | URL giữ điều kiện truy vấn. POST về trang đầu. PUT và PATCH giữ trang hợp lệ, phục hồi một lần nếu trang hiện tại đã mất. Khi kết quả ghi chưa rõ, tải lại bằng GET. |
+
+## Hiển thị nhân viên
+
+| Mã | Quy tắc |
+| --- | --- |
+| BR-EMP-01 | Một nhân viên kho tương ứng với một tài khoản STAFF. Danh sách và thống kê không tính ADMIN. |
+| BR-EMP-02 | Chỉ ADMIN đang ACTIVE với JWT hợp lệ được truy cập danh sách và thống kê. STAFF tiếp tục dùng hồ sơ cá nhân. |
+| BR-EMP-03 | Danh sách hỗ trợ PENDING, ACTIVE, REJECTED và LOCKED. Hiển thị theo thứ tự ID giảm dần đã dùng trong API tài khoản. |
+| BR-EMP-04 | DTO giới hạn dữ liệu trả về. Điện thoại là chuỗi nullable. |
+| BR-EMP-05 | Không trả mật khẩu, password hash, token version hoặc secret. |
+| BR-EMP-06 | Thống kê đếm toàn bộ STAFF trên MySQL. Tổng là số tài khoản trong bốn trạng thái, độc lập với bộ lọc và phân trang. |
+| BR-EMP-07 | Hai GET chỉ đọc, giữ nguyên trạng thái, token version và thời điểm cập nhật. |
+| BR-EMP-08 | Giữ tìm tên hoặc email, lọc và phân trang đã có. |
+| BR-EMP-09 | Giữ phê duyệt và từ chối theo quy tắc tài khoản hiện hành. |
+| BR-EMP-10 | Giữ khóa, mở khóa và cơ chế thu hồi phiên hiện hành. |
+| BR-EMP-11–24 | ADMIN tạo STAFF ACTIVE với metadata kích hoạt từ phiên hiện tại. Email dùng chung ràng buộc duy nhất của users. Mật khẩu do ADMIN nhập, lưu BCrypt, thay đổi tự nguyện theo quyết định giữ V8. Trường hệ thống do server xác định trong transaction. |
+| BR-EMP-25–40 | ADMIN chỉ sửa họ tên, số điện thoại và địa chỉ của STAFF. PUT chịu khóa dòng và giữ phiên, trạng thái, credential và metadata phê duyệt. No-op giữ thời điểm cập nhật. |
+| BR-EMP-41–57 | ADMIN khóa STAFF ACTIVE hoặc mở khóa STAFF LOCKED. Khóa tăng version trong cùng transaction. Mở khóa giữ version, JWT cũ vẫn hết hiệu lực. Trạng thái sai trả 409. |
+| BR-EMP-58–76 | ADMIN tìm STAFF theo chuỗi con của tên, email hoặc điện thoại, lọc bốn trạng thái và phân trang tại MySQL theo ID giảm dần. Metadata phản ánh bộ lọc. Statistics đếm toàn bộ STAFF. URL giữ điều kiện. Mutation thành công tải lại dữ liệu theo phạm vi hiện tại. |

@@ -76,7 +76,9 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/categories/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/categories/{id}/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me").hasAnyRole("ADMIN", "STAFF")
-                        .requestMatchers(HttpMethod.GET, STAFF_ACCOUNTS, STAFF_ACCOUNTS + "/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, STAFF_ACCOUNTS, STAFF_ACCOUNTS + "/statistics", STAFF_ACCOUNTS + "/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, STAFF_ACCOUNTS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, STAFF_ACCOUNTS + "/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, STAFF_ACCOUNTS + "/{id}/approve", STAFF_ACCOUNTS + "/{id}/reject",
                                 STAFF_ACCOUNTS + "/{id}/lock", STAFF_ACCOUNTS + "/{id}/unlock").hasRole("ADMIN")
                         .anyRequest().denyAll())

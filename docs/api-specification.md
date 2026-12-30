@@ -83,6 +83,21 @@ Bằng chứng: RegistrationIntegrationTest, LoginIntegrationTest, ChangePasswor
 
 `PATCH /api/v1/suppliers/{id}/status` chỉ dành cho ADMIN. Nhận `{"status":"ACTIVE"}` hoặc `{"status":"INACTIVE"}`, trả 200 cùng SupplierResponse. Xem [Task 33](task-33-supplier-status.md).
 
+### Danh sách nhân viên
+
+- `GET /api/v1/admin/staff-accounts` chỉ dành cho ADMIN. Giữ các tham số `search`, `status`, `page`, `size` và response `items`, `total`, `page`, `size`. ID giảm dần, page mặc định 0, size mặc định 10. Mỗi item bổ sung `phone`, `address` và `updatedAt`. Trường approval hiện có vẫn được trả về.
+- `GET /api/v1/admin/staff-accounts/statistics` chỉ dành cho ADMIN và trả `total`, `active`, `pending`, `locked`, `rejected`. Đếm toàn bộ STAFF, độc lập với bộ lọc. Thiếu JWT hợp lệ trả 401, STAFF với JWT hợp lệ nhận 403.
+
+Xem [Task 35](task-35-employee-list.md).
+
+`POST /api/v1/admin/staff-accounts` dành cho ADMIN và trả 201 với DTO tài khoản STAFF ACTIVE. Nhận `fullName`, `email`, `phone`, `address`, `password`, `confirmPassword`. Trường hệ thống bị từ chối. Email đã dùng trả 409 `DUPLICATE_EMAIL`. Xem [Task 36](task-36-employee-create.md).
+
+`GET /api/v1/admin/staff-accounts/{id}` đọc hồ sơ STAFF hiện tại. `PUT /api/v1/admin/staff-accounts/{id}` cập nhật `fullName`, `phone`, `address`. Cả hai yêu cầu ADMIN và Long dương. PUT yêu cầu họ tên. Phone và address thiếu, null hoặc rỗng sẽ được xóa. ID ADMIN và ID chưa tồn tại trả 404 `STAFF_NOT_FOUND`. Xem [Task 37](task-37-employee-update.md).
+
+`PATCH /api/v1/admin/staff-accounts/{id}/lock` chuyển ACTIVE sang LOCKED và thu hồi JWT. `PATCH /api/v1/admin/staff-accounts/{id}/unlock` chuyển LOCKED sang ACTIVE. Hai endpoint yêu cầu ADMIN, Long dương và request không body. Gọi lại trên trạng thái đích trả 409. Xem [Task 38](task-38-employee-lock-unlock.md).
+
+Danh sách hỗ trợ `keyword` (tên, email, điện thoại), giữ alias `search`, lọc trạng thái và phân trang. Giữ `items` và `total`, bổ sung `totalPages`, `first`, `last`. Xem [Task 39](task-39-employee-search-filter.md).
+
 ## Tìm kiếm và thống kê sản phẩm
 
 `GET /api/v1/products?keyword=Nước` lọc theo mã hoặc tên và theo vai trò của phiên JWT. Không khớp trả 200 với `content: []`. Keyword dài hơn 100 điểm mã Unicode sau trim trả 400 `INVALID_PARAMETER` với `errors.keyword`.

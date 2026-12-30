@@ -93,3 +93,13 @@ Integration test kiểm tra đúng schema và tài khoản Test trước khi ch�
 
 [Tổng kết Phase 4](docs/phase-4-summary.md) · [Báo cáo audit](docs/phase-4-audit-report.md) · [Checklist nghiệm thu](docs/phase-4-acceptance.md) · [Điều kiện Phase 5](docs/phase-5-readiness.md)
 
+[Task 35 — Danh sách và thống kê nhân viên](docs/task-35-employee-list.md)
+
+[Task 36 — Tạo tài khoản nhân viên](docs/task-36-employee-create.md)
+
+[Task 37 — Chỉnh sửa thông tin nhân viên](docs/task-37-employee-update.md)
+
+[Task 38 — Khóa và mở khóa tài khoản nhân viên](docs/task-38-employee-lock-unlock.md)
+
+[Task 39 — Tìm kiếm và lọc nhân viên](docs/task-39-employee-search-filter.md)
+

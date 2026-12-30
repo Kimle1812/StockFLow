@@ -55,3 +55,17 @@ API công khai gồm `GET /api/v1/health`, `POST /api/v1/auth/login` và `POST /
 | Kiểm tra chính xác mã cho luồng POST | Có quyền | 403 |
 | Đọc ngưỡng tồn tối thiểu | Sản phẩm ACTIVE và INACTIVE | Sản phẩm ACTIVE trong phạm vi hiện có |
 | Đặt hoặc sửa ngưỡng qua POST/PUT | Có quyền | 403 |
+
+## Danh sách và thống kê nhân viên
+
+| Thao tác | ADMIN | STAFF |
+| --- | --- | --- |
+| Mở `/admin/accounts` | Có quyền | Chuyển về dashboard STAFF khi đã đăng nhập |
+| `GET /api/v1/admin/staff-accounts` | Đọc STAFF với bốn trạng thái | 403 |
+| `GET /api/v1/admin/staff-accounts/statistics` | Đếm toàn bộ STAFF | 403 |
+| Phê duyệt, từ chối, khóa, mở khóa | Theo trạng thái STAFF hiện hành | 403 |
+| `POST /api/v1/admin/staff-accounts` | Tạo STAFF ACTIVE | 403 |
+| `GET`, `PUT /api/v1/admin/staff-accounts/{id}` | Đọc hoặc sửa thông tin cá nhân của STAFF | 403 |
+| `PATCH /api/v1/admin/staff-accounts/{id}/lock`, `/unlock` | Khóa STAFF ACTIVE hoặc mở khóa STAFF LOCKED | 403 |
+
+Tìm kiếm, lọc và phân trang nhân viên dùng quyền ADMIN của GET danh sách hiện tại.

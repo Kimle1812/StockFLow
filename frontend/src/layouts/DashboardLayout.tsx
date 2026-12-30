@@ -12,7 +12,7 @@ import { nameInitials } from '../components/common/nameInitials'
 export type DashboardVariant = 'admin' | 'staff'
 
 const menus = {
-  admin: ['Tổng quan', 'Sản phẩm', 'Danh mục', 'Nhà cung cấp', 'Nhập kho', 'Xuất kho', 'Quản lý phiếu', 'Tồn kho', 'Lịch sử biến động', 'Cảnh báo tồn kho', 'Phân tích bán 7 ngày', 'Tài khoản & quyền'],
+  admin: ['Tổng quan', 'Sản phẩm', 'Danh mục', 'Nhà cung cấp', 'Nhập kho', 'Xuất kho', 'Quản lý phiếu', 'Tồn kho', 'Lịch sử biến động', 'Cảnh báo tồn kho', 'Phân tích bán 7 ngày', 'Nhân viên'],
   staff: ['Tổng quan', 'Sản phẩm', 'Nhà cung cấp', 'Nhập kho', 'Xuất kho', 'Quản lý phiếu', 'Tồn kho', 'Lịch sử biến động', 'Cảnh báo tồn kho', 'Tài khoản'],
 }
 const roles = {
@@ -68,7 +68,7 @@ export default function DashboardLayout({ variant, children }: { variant: Dashbo
   const onCategoriesPage = pathname === `/${variant}/categories`
   const onProductsPage = pathname === `/${variant}/products`
   const onSuppliersPage = pathname === `/${variant}/suppliers`
-  const selectedMenu = onSuppliersPage ? 'Nhà cung cấp' : onProductsPage ? 'Sản phẩm' : onCategoriesPage ? 'Danh mục' : onAccountsPage ? 'Tài khoản & quyền' : 'Tổng quan'
+  const selectedMenu = onSuppliersPage ? 'Nhà cung cấp' : onProductsPage ? 'Sản phẩm' : onCategoriesPage ? 'Danh mục' : onAccountsPage ? 'Nhân viên' : 'Tổng quan'
   const isOverview = pathname === `/${variant}/dashboard`
   const pageTitle = onCategoriesPage ? 'Quản lý danh mục'
     : onProductsPage ? 'Quản lý sản phẩm'
@@ -82,7 +82,7 @@ export default function DashboardLayout({ variant, children }: { variant: Dashbo
     else if (key === 'Danh mục') void navigate(`/${variant}/categories`)
     else if (key === 'Sản phẩm') void navigate(`/${variant}/products`)
     else if (key === 'Nhà cung cấp') void navigate(`/${variant}/suppliers`)
-    else if (key === 'Tài khoản & quyền' && variant === 'admin') void navigate('/admin/accounts')
+    else if (key === 'Nhân viên' && variant === 'admin') void navigate('/admin/accounts')
     else setNotice(`${key} sẽ được triển khai ở giai đoạn tiếp theo.`)
   }
 
