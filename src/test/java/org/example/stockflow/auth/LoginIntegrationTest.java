@@ -71,6 +71,606 @@ class LoginIntegrationTest {
     }
 
     @Test
+    void supplierListUsesRoleAndStableOrderWithoutChangingRows() {
+        String prefix = "SUP-IT-" + UUID.randomUUID().toString().substring(0, 8);
+        String active = prefix + "-A";
+        String inactive = prefix + "-I";
+        String older = prefix + "-O";
+        try {
+            jdbc.update("""
+                    INSERT INTO suppliers(code,name,phone,status,created_at,updated_at) VALUES
+                      (?,'Nhà cung cấp Hà Nội','0901234567','ACTIVE','2026-01-02','2026-01-03'),
+                      (?,'Nhà cung cấp Hà Nội',NULL,'INACTIVE','2026-01-02','2026-01-03'),
+                      (?,'Nhà cung cấp Hà Nội',NULL,'ACTIVE','2026-01-01','2026-01-03')
+                    """, active, inactive, older);
+            String snapshot = "SELECT * FROM suppliers WHERE code LIKE ? ORDER BY id";
+            var before = jdbc.queryForList(snapshot, prefix + "%");
+            var admin = supplierRequest(HttpMethod.GET, token(login(Map.of("email", ADMIN, "password", PASSWORD)), "ADMIN"), "");
+            var staff = supplierRequest(HttpMethod.GET, token(login(Map.of("email", STAFF, "password", PASSWORD)), "STAFF"),
+                    "?role=ADMIN");
+            assertEquals(HttpStatus.OK, admin.getStatusCode());
+            assertEquals(HttpStatus.OK, staff.getStatusCode());
+            assertEquals(List.of(inactive, active, older), supplierCodes(admin.getBody(), prefix));
+            assertEquals(List.of(active, older), supplierCodes(staff.getBody(), prefix));
+            assertTrue(java.util.stream.StreamSupport.stream(staff.getBody().path("content").spliterator(), false)
+                    .allMatch(row -> row.path("status").asText().equals("ACTIVE")));
+            JsonNode row = java.util.stream.StreamSupport.stream(admin.getBody().path("content").spliterator(), false)
+                    .filter(item -> active.equals(item.path("code").asText())).findFirst().orElseThrow();
+            assertEquals("0901234567", row.path("phone").asText());
+            assertEquals("Nhà cung cấp Hà Nội", row.path("name").asText());
+            assertTrue(row.path("email").isNull());
+            assertEquals(12, row.size());
+            assertEquals(before, jdbc.queryForList(snapshot, prefix + "%"));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code LIKE ?", prefix + "%");
+        }
+    }
+
+    @Test
+    void supplierEndpointRejectsUnauthenticatedAndWriteRequests() {
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, null, "").getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, "invalid", "").getStatusCode());
+        String admin = token(login(Map.of("email", ADMIN, "password", PASSWORD)), "ADMIN");
+        for (HttpMethod method : List.of(HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE)) {
+            assertEquals(HttpStatus.FORBIDDEN, supplierRequest(method, admin, "").getStatusCode());
+        }
+    }
+
+    @Test
+    void supplierCorsAllowsGetAndPostFromConfiguredOrigin() {
+        var headers = new HttpHeaders();
+        headers.setOrigin("http://localhost:5173");
+        headers.setAccessControlRequestHeaders(List.of("Authorization"));
+        headers.setAccessControlRequestMethod(HttpMethod.GET);
+        var preflight = http.exchange("/api/v1/suppliers", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class);
+        assertEquals(HttpStatus.OK, preflight.getStatusCode());
+        assertEquals("http://localhost:5173", preflight.getHeaders().getAccessControlAllowOrigin());
+        assertEquals(List.of(HttpMethod.GET, HttpMethod.POST), preflight.getHeaders().getAccessControlAllowMethods());
+
+        headers.setAccessControlRequestMethod(HttpMethod.POST);
+        headers.setAccessControlRequestHeaders(List.of("Authorization", "Content-Type"));
+        assertEquals(HttpStatus.OK,
+                http.exchange("/api/v1/suppliers", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class).getStatusCode());
+        headers.setOrigin("https://outside-stockflow.example");
+        assertEquals(HttpStatus.FORBIDDEN,
+                http.exchange("/api/v1/suppliers", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class).getStatusCode());
+    }
+
+    @Test
+    void supplierCreationNormalizesDataAndKeepsDatabaseScope() {
+        String code = "SUP-CREATE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        try {
+            var data = Map.of("code", " " + code.toLowerCase(Locale.ROOT) + " ", "name", " Nhà cung cấp Hà Nội ",
+                    "contactName", " Nguyễn An ", "phone", "0901234567", "email", " an@example.invalid ",
+                    "address", " Hà Nội ", "taxCode", "0123456789-001", "description", "  ");
+            var saved = postSupplier(admin, data);
+            assertEquals(HttpStatus.CREATED, saved.getStatusCode());
+            var row = saved.getBody();
+            assertEquals(code, row.path("code").asText());
+            assertEquals("Nhà cung cấp Hà Nội", row.path("name").asText());
+            assertEquals("ACTIVE", row.path("status").asText());
+            assertEquals("0901234567", row.path("phone").asText());
+            assertEquals("0123456789-001", row.path("taxCode").asText());
+            assertTrue(row.path("description").isNull());
+            assertTrue(row.path("id").asLong() > 0);
+            assertEquals(row.path("createdAt"), row.path("updatedAt"));
+            assertEquals(List.of(code), supplierCodes(supplierRequest(HttpMethod.GET, staff, "").getBody(), code));
+            assertEquals(List.of(code), supplierCodes(supplierRequest(HttpMethod.GET, admin, "").getBody(), code));
+            assertEquals(HttpStatus.CREATED, postSupplier(admin, Map.of("code", code + "-B", "name", "Nhà cung cấp Hà Nội")).getStatusCode());
+            assertEquals(HttpStatus.CONFLICT, postSupplier(admin, data).getStatusCode());
+            jdbc.update("UPDATE suppliers SET status='INACTIVE' WHERE code=?", code);
+            assertEquals("SUPPLIER_CODE_ALREADY_EXISTS", postSupplier(admin, data).getBody().path("code").asText());
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM suppliers WHERE code LIKE ?", Integer.class, code + "%"));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code LIKE ?", code + "%");
+        }
+    }
+
+    @Test
+    void supplierCreationRejectsInvalidAndUnauthorizedRequestsWithoutWriting() {
+        String code = "SUP-BAD-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        var basic = Map.of("code", code, "name", "Test supplier");
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM suppliers", Integer.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, postSupplier(null, basic).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, postSupplier("invalid", basic).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, postSupplier(staff, basic).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, postSupplier(staff, Map.of("code", code, "name", "Test", "role", "ADMIN")).getStatusCode());
+        for (var invalid : List.<Map<String, Object>>of(
+                Map.of("name", "Test"), Map.of("code", code), Map.of("name", "Test", "code", "  "),
+                Map.of("name", "Test", "code", "ß" + code), Map.of("name", "Test", "code", "X".repeat(31)),
+                Map.of("code", code, "name", " "), Map.of("code", code, "name", "a".repeat(151)),
+                Map.of("code", code, "name", "Test", "contactName", "a".repeat(101)),
+                Map.of("code", code, "name", "Test", "phone", "-----"),
+                Map.of("code", code, "name", "Test", "phone", 123456789),
+                Map.of("code", code, "name", "Test", "email", "invalid"),
+                Map.of("code", code, "name", "Test", "address", "a".repeat(256)),
+                Map.of("code", code, "name", "Test", "taxCode", "123"),
+                Map.of("code", code, "name", "Test", "description", "a".repeat(501)),
+                Map.of("code", code, "name", "Test", "id", 1),
+                Map.of("code", code, "name", "Test", "createdAt", "2026-01-01"),
+                Map.of("code", code, "name", "Test", "status", "INACTIVE"),
+                Map.of("code", code, "name", "Test", "unexpected", true))) {
+            var rejected = postSupplier(admin, invalid);
+            assertEquals(HttpStatus.BAD_REQUEST, rejected.getStatusCode(), invalid.toString());
+            assertEquals("VALIDATION_ERROR", rejected.getBody().path("code").asText());
+        }
+        assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM suppliers", Integer.class));
+    }
+
+    @Test
+    void concurrentSupplierCreationStoresOneRowPerUniqueCode() throws Exception {
+        String code = "SUP-RACE-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        String admin = loginToken(ADMIN, "ADMIN");
+        try {
+            var data = Map.of("code", code, "name", "Supplier concurrency");
+            var start = new CompletableFuture<Void>();
+            var first = start.thenApplyAsync(ignored -> postSupplier(admin, data));
+            var second = start.thenApplyAsync(ignored -> postSupplier(admin, data));
+            start.complete(null);
+            var statuses = List.of(first.get(15, TimeUnit.SECONDS).getStatusCode().value(),
+                    second.get(15, TimeUnit.SECONDS).getStatusCode().value());
+            assertEquals(List.of(201, 409), statuses.stream().sorted().toList());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM suppliers WHERE code=?", Integer.class, code));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    private ResponseEntity<JsonNode> postSupplier(String token, Object data) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/suppliers", HttpMethod.POST, new HttpEntity<>(data, headers), JsonNode.class);
+    }
+
+    @Test
+    void supplierSchemaEnforcesCodeNameAndExactStatus() {
+        String code = "SUP-IT-" + UUID.randomUUID().toString().substring(0, 8);
+        try {
+            String insert = "INSERT INTO suppliers(code,name,created_at,updated_at) VALUES (?,?,NOW(6),NOW(6))";
+            jdbc.update(insert, code, "Kiểm tra ràng buộc");
+            assertEquals("ACTIVE", jdbc.queryForObject("SELECT status FROM suppliers WHERE code=?", String.class, code));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(insert, code, "Khác"));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(insert, null, "Thiếu mã"));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> jdbc.update(insert, code + "-NULL", null));
+            assertMySqlCheck("ck_suppliers_status",
+                    () -> jdbc.update("UPDATE suppliers SET status='active' WHERE code=?", code));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    private ResponseEntity<JsonNode> supplierRequest(HttpMethod method, String token, String query) {
+        HttpHeaders headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/suppliers" + query, method, new HttpEntity<>(headers), JsonNode.class);
+    }
+
+    @Test
+    void supplierDetailUsesDatabaseVisibilityAndKeepsRowsUnchanged() {
+        String code = "SUP-DETAIL-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        String lookup = "SELECT * FROM suppliers WHERE code LIKE ? ORDER BY id";
+        try {
+            jdbc.update("""
+                    INSERT INTO suppliers(code,name,phone,tax_code,description,status,created_at,updated_at) VALUES
+                      (?,'Nhà cung cấp Hà Nội','0901234567','0123456789-001','<b>ghi chú</b>','ACTIVE','2026-01-02','2026-01-03'),
+                      (?,'Nhà cung cấp ngừng sử dụng',NULL,NULL,NULL,'INACTIVE','2026-01-02','2026-01-03')
+                    """, code + "-A", code + "-I");
+            var before = jdbc.queryForList(lookup, code + "%");
+            long active = ((Number) before.get(0).get("id")).longValue();
+            long inactive = ((Number) before.get(1).get("id")).longValue();
+            var adminActive = supplierRequest(HttpMethod.GET, admin, "/" + active);
+            var staffActive = supplierRequest(HttpMethod.GET, staff, "/" + active);
+            assertEquals(HttpStatus.OK, adminActive.getStatusCode());
+            assertEquals(HttpStatus.OK, staffActive.getStatusCode());
+            assertEquals(adminActive.getBody(), staffActive.getBody());
+            assertEquals("no-store", staffActive.getHeaders().getCacheControl());
+            JsonNode body = staffActive.getBody();
+            assertEquals(12, body.size());
+            assertEquals("Nhà cung cấp Hà Nội", body.path("name").asText());
+            assertEquals("0901234567", body.path("phone").asText());
+            assertEquals("0123456789-001", body.path("taxCode").asText());
+            assertEquals("<b>ghi chú</b>", body.path("description").asText());
+            assertTrue(body.path("email").isNull());
+            var adminInactive = supplierRequest(HttpMethod.GET, admin, "/" + inactive);
+            assertEquals(HttpStatus.OK, adminInactive.getStatusCode());
+            assertEquals("INACTIVE", adminInactive.getBody().path("status").asText());
+            var hidden = supplierRequest(HttpMethod.GET, staff, "/" + inactive + "?role=ADMIN");
+            var missing = supplierRequest(HttpMethod.GET, staff, "/" + Long.MAX_VALUE);
+            assertEquals(HttpStatus.NOT_FOUND, hidden.getStatusCode());
+            assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+            assertEquals(missing.getBody(), hidden.getBody());
+            assertEquals("SUPPLIER_NOT_FOUND", hidden.getBody().path("code").asText());
+            assertEquals(HttpStatus.NOT_FOUND, supplierRequest(HttpMethod.GET, admin, "/" + Long.MAX_VALUE).getStatusCode());
+            assertEquals(before, jdbc.queryForList(lookup, code + "%"));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code LIKE ?", code + "%");
+        }
+    }
+
+    @Test
+    void supplierDetailRejectsInvalidIdsAndUnauthenticatedAccess() {
+        String admin = loginToken(ADMIN, "ADMIN");
+        for (String id : List.of("0", "-1", "abc", "1.5", "0x1", "9223372036854775808")) {
+            var response = supplierRequest(HttpMethod.GET, admin, "/" + id);
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode(), id);
+            assertEquals("INVALID_PARAMETER", response.getBody().path("code").asText());
+        }
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, null, "/1").getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, "invalid", "/1").getStatusCode());
+        assertEquals(HttpStatus.OK, logout(admin).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, admin, "/1").getStatusCode());
+    }
+
+    @Test
+    void supplierDetailCorsAllowsGetAndPutFromConfiguredFrontends() {
+        var headers = new HttpHeaders();
+        headers.setOrigin("http://localhost:5173");
+        headers.setAccessControlRequestHeaders(List.of("Authorization"));
+        headers.setAccessControlRequestMethod(HttpMethod.GET);
+        var response = http.exchange("/api/v1/suppliers/1", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(List.of(HttpMethod.GET, HttpMethod.PUT), response.getHeaders().getAccessControlAllowMethods());
+        headers.setAccessControlRequestMethod(HttpMethod.PUT);
+        headers.setAccessControlRequestHeaders(List.of("Authorization", "Content-Type"));
+        assertEquals(HttpStatus.OK,
+                http.exchange("/api/v1/suppliers/1", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class).getStatusCode());
+        headers.setAccessControlRequestMethod(HttpMethod.POST);
+        assertEquals(HttpStatus.FORBIDDEN,
+                http.exchange("/api/v1/suppliers/1", HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class).getStatusCode());
+    }
+
+    @Test
+    void supplierUpdatePreservesIdentityAndStatusAndSkipsNoOp() {
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        String code = "SUP-UPDATE-" + UUID.randomUUID().toString().substring(0, 8);
+        try {
+            long id = insertSupplierForUpdate(code);
+            var payload = Map.of("name", " Nhà cung cấp Hà Nội ", "phone", "0901234567",
+                    "taxCode", "0123456789-001", "email", "  ");
+            var before = supplierRequest(HttpMethod.GET, admin, "/" + id).getBody();
+            assertEquals(HttpStatus.FORBIDDEN, putSupplier(staff, "" + id, payload).getStatusCode());
+            assertEquals(HttpStatus.UNAUTHORIZED, putSupplier(null, "" + id, payload).getStatusCode());
+            assertEquals(before, supplierRequest(HttpMethod.GET, admin, "/" + id).getBody());
+            var update = putSupplier(admin, "" + id, payload);
+            assertEquals(HttpStatus.OK, update.getStatusCode());
+            var saved = update.getBody();
+            assertEquals("Nhà cung cấp Hà Nội", saved.path("name").asText());
+            assertEquals("0901234567", saved.path("phone").asText());
+            assertEquals("0123456789-001", saved.path("taxCode").asText());
+            assertTrue(saved.path("email").isNull());
+            assertTrue(saved.path("description").isNull());
+            for (String key : List.of("id", "code", "status", "createdAt")) assertEquals(before.path(key), saved.path(key));
+            assertEquals("INACTIVE", saved.path("status").asText());
+            assertNotEquals(before.path("updatedAt"), saved.path("updatedAt"));
+            assertEquals(saved, putSupplier(admin, "" + id, payload).getBody());
+            assertEquals(saved, supplierRequest(HttpMethod.GET, admin, "/" + id).getBody());
+            assertEquals(HttpStatus.NOT_FOUND, supplierRequest(HttpMethod.GET, staff, "/" + id).getStatusCode());
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    @Test
+    void supplierUpdateRejectsInvalidBodyAndIdsWithoutChangingData() {
+        String admin = loginToken(ADMIN, "ADMIN");
+        String code = "SUP-UPDATE-" + UUID.randomUUID().toString().substring(0, 8);
+        try {
+            long id = insertSupplierForUpdate(code);
+            var before = jdbc.queryForMap("SELECT * FROM suppliers WHERE id=?", id);
+            for (String field : List.of("code", "status", "id", "createdAt", "updatedAt", "role", "unknown")) {
+                assertEquals(HttpStatus.BAD_REQUEST,
+                        putSupplier(admin, "" + id, Map.of("name", "New name", field, "override")).getStatusCode(), field);
+            }
+            for (var data : List.<Map<String, Object>>of(Map.of(), Map.of("name", "  "), Map.of("name", "X".repeat(151)),
+                    Map.of("name", "OK", "phone", 123456789), Map.of("name", "OK", "phone", "---"),
+                    Map.of("name", "OK", "email", "invalid"), Map.of("name", "OK", "taxCode", "123"))) {
+                assertEquals(HttpStatus.BAD_REQUEST, putSupplier(admin, "" + id, data).getStatusCode());
+            }
+            for (String invalid : List.of("0", "-1", "1.2", "abc", "9223372036854775808")) {
+                assertEquals(HttpStatus.BAD_REQUEST, putSupplier(admin, invalid, Map.of("name", "OK")).getStatusCode());
+            }
+            assertEquals(HttpStatus.NOT_FOUND, putSupplier(admin, Long.toString(Long.MAX_VALUE), Map.of("name", "OK")).getStatusCode());
+            assertEquals(before, jdbc.queryForMap("SELECT * FROM suppliers WHERE id=?", id));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    @Test
+    void supplierUpdateWaitsForRowLockAndSerializesIdenticalRequests() throws Exception {
+        String admin = loginToken(ADMIN, "ADMIN");
+        String code = "SUP-UPDATE-" + UUID.randomUUID().toString().substring(0, 8);
+        try {
+            long id = insertSupplierForUpdate(code);
+            var data = Map.of("name", "Tên dưới khóa");
+            try (var connection = jdbc.getDataSource().getConnection();
+                 var update = connection.prepareStatement("UPDATE suppliers SET name='Lock holder' WHERE id=?")) {
+                connection.setAutoCommit(false);
+                update.setLong(1, id);
+                update.executeUpdate();
+                var first = CompletableFuture.supplyAsync(() -> putSupplier(admin, "" + id, data));
+                var second = CompletableFuture.supplyAsync(() -> putSupplier(admin, "" + id, data));
+                assertThrows(java.util.concurrent.TimeoutException.class, () -> first.get(300, TimeUnit.MILLISECONDS));
+                assertFalse(second.isDone());
+                connection.commit();
+                var one = first.get(10, TimeUnit.SECONDS);
+                var two = second.get(10, TimeUnit.SECONDS);
+                assertEquals(HttpStatus.OK, one.getStatusCode());
+                assertEquals(HttpStatus.OK, two.getStatusCode());
+                assertEquals(one.getBody().path("updatedAt"), two.getBody().path("updatedAt"));
+                assertEquals("Tên dưới khóa", jdbc.queryForObject("SELECT name FROM suppliers WHERE id=?", String.class, id));
+            }
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    private long insertSupplierForUpdate(String code) {
+        jdbc.update("""
+                INSERT INTO suppliers(code,name,email,description,status,created_at,updated_at)
+                VALUES (?,'Before','old@example.invalid','Old note','INACTIVE','2026-01-01','2026-01-02')
+                """, code);
+        return jdbc.queryForObject("SELECT id FROM suppliers WHERE code=?", Long.class, code);
+    }
+
+    @Test
+    void supplierStatusLifecyclePreservesDataAndRoleVisibility() {
+        String code = "SUP-STATUS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        try {
+            long id = insertSupplierForUpdate(code);
+            String path = "/" + id;
+            var before = supplierRequest(HttpMethod.GET, admin, path).getBody();
+            var active = patchSupplier(admin, "" + id, Map.of("status", "ACTIVE"));
+            assertEquals(HttpStatus.OK, active.getStatusCode());
+            assertEquals("ACTIVE", active.getBody().path("status").asText());
+            assertEquals(active.getBody(), supplierRequest(HttpMethod.GET, staff, path).getBody());
+            var inactive = patchSupplier(admin, "" + id, Map.of("status", "INACTIVE"));
+            assertEquals(HttpStatus.OK, inactive.getStatusCode());
+            var stopped = inactive.getBody();
+            assertEquals("INACTIVE", stopped.path("status").asText());
+            assertEquals(stopped, patchSupplier(admin, "" + id, Map.of("status", "INACTIVE")).getBody());
+            assertEquals(stopped, supplierRequest(HttpMethod.GET, admin, path).getBody());
+            assertNotEquals(active.getBody().path("updatedAt"), stopped.path("updatedAt"));
+            before.fieldNames().forEachRemaining(field -> {
+                if (!List.of("status", "updatedAt").contains(field)) assertEquals(before.path(field), stopped.path(field), field);
+            });
+            assertEquals(HttpStatus.NOT_FOUND, supplierRequest(HttpMethod.GET, staff, path).getStatusCode());
+            assertEquals(List.of(), supplierCodes(supplierRequest(HttpMethod.GET, staff, "").getBody(), code));
+            assertEquals(List.of(code), supplierCodes(supplierRequest(HttpMethod.GET, admin, "").getBody(), code));
+            assertEquals(HttpStatus.CONFLICT, postSupplier(admin, Map.of("code", code, "name", "Another")).getStatusCode());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM suppliers WHERE code=?", Integer.class, code));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    @Test
+    void supplierStatusRequiresAdminAndStrictTarget() {
+        String code = "SUP-STATUS-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        try {
+            String id = Long.toString(insertSupplierForUpdate(code));
+            var before = supplierRequest(HttpMethod.GET, admin, "/" + id).getBody();
+            var valid = Map.of("status", "ACTIVE");
+            assertEquals(HttpStatus.UNAUTHORIZED, patchSupplier(null, id, valid).getStatusCode());
+            assertEquals(HttpStatus.UNAUTHORIZED, patchSupplier("invalid", id, valid).getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN, patchSupplier(staff, id, valid).getStatusCode());
+            for (Object target : List.of(0, true, List.of("ACTIVE"), Map.of("name", "ACTIVE"),
+                    "active", " ACTIVE ", "", "ARCHIVED")) {
+                assertEquals(HttpStatus.BAD_REQUEST, patchSupplier(admin, id, Map.of("status", target)).getStatusCode());
+            }
+            assertEquals(HttpStatus.BAD_REQUEST, patchSupplier(admin, id, Map.of()).getStatusCode());
+            assertEquals(HttpStatus.BAD_REQUEST, patchSupplier(admin, id, Collections.singletonMap("status", null)).getStatusCode());
+            for (String forbidden : List.of("id", "code", "name", "role", "createdAt", "updatedAt", "other")) {
+                assertEquals(HttpStatus.BAD_REQUEST,
+                        patchSupplier(admin, id, Map.of("status", "ACTIVE", forbidden, "ignored")).getStatusCode());
+            }
+            assertEquals(HttpStatus.BAD_REQUEST, patchSupplier(admin, "0", valid).getStatusCode());
+            assertEquals(HttpStatus.NOT_FOUND, patchSupplier(admin, Long.toString(Long.MAX_VALUE), valid).getStatusCode());
+            assertEquals(before, supplierRequest(HttpMethod.GET, admin, "/" + id).getBody());
+            assertEquals(HttpStatus.OK, logout(admin).getStatusCode());
+            assertEquals(HttpStatus.UNAUTHORIZED, patchSupplier(admin, id, valid).getStatusCode());
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    @Test
+    void supplierStatusCorsIsSpecificToPatchAndConfiguredOrigin() {
+        var headers = new HttpHeaders();
+        headers.setOrigin("http://localhost:5173");
+        headers.setAccessControlRequestHeaders(List.of("Authorization", "Content-Type"));
+        headers.setAccessControlRequestMethod(HttpMethod.PATCH);
+        String path = "/api/v1/suppliers/1/status";
+        var response = http.exchange(path, HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(List.of(HttpMethod.PATCH), response.getHeaders().getAccessControlAllowMethods());
+        headers.setOrigin("https://outside-stockflow.example");
+        assertEquals(HttpStatus.FORBIDDEN, http.exchange(path, HttpMethod.OPTIONS, new HttpEntity<>(headers), Void.class).getStatusCode());
+    }
+
+    @Test
+    void supplierStatusSerializesSameAndOppositeTargets() throws Exception {
+        String code = "SUP-STATUS-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN");
+        try {
+            String id = Long.toString(insertSupplierForUpdate(code));
+            assertEquals(HttpStatus.OK, patchSupplier(admin, id, Map.of("status", "ACTIVE")).getStatusCode());
+            var start = new CompletableFuture<Void>();
+            var first = start.thenApplyAsync(ignored -> patchSupplier(admin, id, Map.of("status", "INACTIVE")));
+            var second = start.thenApplyAsync(ignored -> patchSupplier(admin, id, Map.of("status", "INACTIVE")));
+            start.complete(null);
+            var one = first.get(10, TimeUnit.SECONDS);
+            var two = second.get(10, TimeUnit.SECONDS);
+            assertEquals(HttpStatus.OK, one.getStatusCode());
+            assertEquals(HttpStatus.OK, two.getStatusCode());
+            assertEquals(one.getBody(), two.getBody());
+
+            var next = new CompletableFuture<Void>();
+            var activate = next.thenApplyAsync(ignored -> patchSupplier(admin, id, Map.of("status", "ACTIVE")));
+            var stop = next.thenApplyAsync(ignored -> patchSupplier(admin, id, Map.of("status", "INACTIVE")));
+            next.complete(null);
+            var on = activate.get(10, TimeUnit.SECONDS).getBody();
+            var off = stop.get(10, TimeUnit.SECONDS).getBody();
+            assertEquals("ACTIVE", on.path("status").asText());
+            assertEquals("INACTIVE", off.path("status").asText());
+            assertNotEquals(on.path("updatedAt"), off.path("updatedAt"));
+            // Each write advances the row timestamp under the lock. HTTP response order is irrelevant.
+            var onTime = java.time.LocalDateTime.parse(on.path("updatedAt").asText());
+            var offTime = java.time.LocalDateTime.parse(off.path("updatedAt").asText());
+            var last = onTime.isAfter(offTime) ? on : off;
+            assertEquals(last, supplierRequest(HttpMethod.GET, admin, "/" + id).getBody());
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code=?", code);
+        }
+    }
+
+    @Test
+    void supplierStatusSharesPutRowLockAndDoesNotBlockOtherSuppliersOrCommittedReads() throws Exception {
+        String code = "SUP-STATUS-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN");
+        String staff = loginToken(STAFF, "STAFF");
+        try {
+            long id = insertSupplierForUpdate(code);
+            long other = insertSupplierForUpdate(code + "-B");
+            assertEquals(HttpStatus.OK, patchSupplier(admin, "" + id, Map.of("status", "ACTIVE")).getStatusCode());
+            try (var connection = jdbc.getDataSource().getConnection();
+                 var lock = connection.prepareStatement("UPDATE suppliers SET status='INACTIVE' WHERE id=?")) {
+                connection.setAutoCommit(false);
+                lock.setLong(1, id);
+                lock.executeUpdate();
+                var waiting = CompletableFuture.supplyAsync(() -> putSupplier(admin, "" + id, Map.of("name", "Concurrent edit")));
+                assertThrows(java.util.concurrent.TimeoutException.class, () -> waiting.get(300, TimeUnit.MILLISECONDS));
+                assertEquals(HttpStatus.OK, patchSupplier(admin, "" + other, Map.of("status", "ACTIVE")).getStatusCode());
+                assertEquals(HttpStatus.OK, supplierRequest(HttpMethod.GET, staff, "/" + id).getStatusCode());
+                assertTrue(supplierCodes(supplierRequest(HttpMethod.GET, staff, "").getBody(), code).contains(code));
+                connection.commit();
+                assertEquals("INACTIVE", waiting.get(10, TimeUnit.SECONDS).getBody().path("status").asText());
+            }
+            assertEquals(HttpStatus.NOT_FOUND, supplierRequest(HttpMethod.GET, staff, "/" + id).getStatusCode());
+            assertFalse(supplierCodes(supplierRequest(HttpMethod.GET, staff, "").getBody(), code).contains(code));
+            var putting = CompletableFuture.supplyAsync(() -> putSupplier(admin, "" + id, Map.of("name", "Final edit")));
+            var patching = CompletableFuture.supplyAsync(() -> patchSupplier(admin, "" + id, Map.of("status", "ACTIVE")));
+            assertEquals(HttpStatus.OK, putting.get(10, TimeUnit.SECONDS).getStatusCode());
+            assertEquals(HttpStatus.OK, patching.get(10, TimeUnit.SECONDS).getStatusCode());
+            var finalRow = supplierRequest(HttpMethod.GET, admin, "/" + id).getBody();
+            assertEquals("Final edit", finalRow.path("name").asText());
+            assertEquals("ACTIVE", finalRow.path("status").asText());
+            assertEquals(code, finalRow.path("code").asText());
+            assertEquals("2026-01-01T00:00:00", finalRow.path("createdAt").asText());
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code IN (?, ?)", code, code + "-B");
+        }
+    }
+
+    private ResponseEntity<JsonNode> patchSupplier(String token, String id, Object body) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/suppliers/" + id + "/status", HttpMethod.PATCH, new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> putSupplier(String token, String id, Object body) {
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange("/api/v1/suppliers/" + id, HttpMethod.PUT, new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
+    private List<String> supplierCodes(JsonNode data, String prefix) {
+        var content = data.path("content");
+        assertTrue(content.isArray());
+        List<String> codes = new ArrayList<>();
+        for (JsonNode row : content) {
+            String code = row.path("code").asText();
+            if (code.startsWith(prefix)) codes.add(code);
+        }
+        return codes;
+    }
+
+    @Test
+    void supplierSearchPaginationAndStatisticsRespectRoleAndKeepDataUnchanged() {
+        String prefix = "SUP-QUERY-" + UUID.randomUUID().toString().substring(0, 8);
+        String admin = loginToken(ADMIN, "ADMIN"), staff = loginToken(STAFF, "STAFF");
+        var initial = supplierRequest(HttpMethod.GET, admin, "/statistics").getBody();
+        try {
+            jdbc.update("""
+                    INSERT INTO suppliers(code,name,phone,email,status,created_at,updated_at) VALUES
+                    (?,'Đồ uống Hà Nội','0908152367','unique-qa@example.invalid','ACTIVE','2026-01-02','2026-01-03'),
+                    (?,'Hàng 100%_!',NULL,NULL,'ACTIVE','2026-01-02','2026-01-03'),
+                    (?,'Hàng 100AB',NULL,'unique-qa@example.invalid','INACTIVE','2026-01-02','2026-01-03')
+                    """, prefix + "-A", prefix + "-B", prefix + "-I");
+            String snapshot = "SELECT * FROM suppliers WHERE code LIKE ? ORDER BY id";
+            var before = jdbc.queryForList(snapshot, prefix + "%");
+            var first = supplierRequest(HttpMethod.GET, admin, "?keyword=" + prefix + "&size=2").getBody();
+            assertEquals(List.of(prefix + "-I", prefix + "-B"), supplierCodes(first, prefix));
+            assertEquals(0, first.path("page").asInt());
+            assertEquals(2, first.path("size").asInt());
+            assertEquals(3, first.path("totalElements").asInt());
+            assertEquals(2, first.path("totalPages").asInt());
+            assertTrue(first.path("first").asBoolean());
+            assertFalse(first.path("last").asBoolean());
+            var next = supplierRequest(HttpMethod.GET, admin, "?keyword=" + prefix + "&size=2&page=1").getBody();
+            assertEquals(List.of(prefix + "-A"), supplierCodes(next, prefix));
+            assertTrue(next.path("last").asBoolean());
+            var outside = supplierRequest(HttpMethod.GET, admin, "?keyword=" + prefix + "&size=2&page=4").getBody();
+            assertEquals(List.of(), supplierCodes(outside, prefix));
+            assertEquals(3, outside.path("totalElements").asInt());
+            assertEquals(4, outside.path("page").asInt());
+            assertEquals(List.of(prefix + "-A"), supplierCodes(supplierKeyword(admin, "  ha noi  ").getBody(), prefix));
+            assertEquals(List.of(prefix + "-A"), supplierCodes(supplierKeyword(admin, "08152").getBody(), prefix));
+            assertEquals(List.of(prefix + "-A"), supplierCodes(supplierKeyword(staff, "UNIQUE-QA").getBody(), prefix));
+            for (String literal : List.of("100%", "100%_!", "_!", "!")) {
+                assertEquals(List.of(prefix + "-B"), supplierCodes(supplierKeyword(admin, literal).getBody(), prefix));
+            }
+            assertEquals(List.of(prefix + "-I"), supplierCodes(
+                    supplierRequest(HttpMethod.GET, admin, "?keyword=" + prefix + "&status=INACTIVE").getBody(), prefix));
+            assertEquals(List.of(), supplierCodes(supplierKeyword(admin, "nonexistent-query-fixture").getBody(), prefix));
+            assertEquals(HttpStatus.FORBIDDEN, supplierRequest(HttpMethod.GET, staff, "?status=INACTIVE").getStatusCode());
+            var adminStats = supplierRequest(HttpMethod.GET, admin, "/statistics?status=ACTIVE&keyword=missing").getBody();
+            var staffStats = supplierRequest(HttpMethod.GET, staff, "/statistics").getBody();
+            assertEquals(initial.path("total").asLong() + 3, adminStats.path("total").asLong());
+            assertEquals(initial.path("active").asLong() + 2, staffStats.path("total").asLong());
+            assertEquals(staffStats.path("total"), staffStats.path("active"));
+            assertEquals(initial.path("inactive").asLong() + 1, adminStats.path("inactive").asLong());
+            assertFalse(staffStats.has("inactive"));
+            assertEquals(before, jdbc.queryForList(snapshot, prefix + "%"));
+        } finally {
+            jdbc.update("DELETE FROM suppliers WHERE code LIKE ?", prefix + "%");
+        }
+    }
+
+    @Test
+    void supplierQueryRejectsAmbiguousParametersAndStatisticsRequiresAuthentication() {
+        String admin = loginToken(ADMIN, "ADMIN");
+        for (String query : List.of("?status=", "?status=ALL", "?status=active", "?status=1",
+                "?status=ACTIVE&status=INACTIVE", "?keyword=a&keyword=b",
+                "?page=", "?page=-1", "?page=2.1", "?page=2147483648", "?page=2147483647&size=2", "?page=0&page=1",
+                "?size=", "?size=0", "?size=101", "?size=1.5", "?size=1&size=2", "?sort=createdAt,desc")) {
+            assertEquals(HttpStatus.BAD_REQUEST, supplierRequest(HttpMethod.GET, admin, query).getStatusCode(), query);
+        }
+        assertEquals(HttpStatus.BAD_REQUEST, supplierKeyword(admin, "a".repeat(101)).getStatusCode());
+        assertEquals(10, supplierKeyword(admin, "  ").getBody().path("size").asInt());
+        assertEquals(100, supplierRequest(HttpMethod.GET, admin, "?size=100").getBody().path("size").asInt());
+        assertEquals(HttpStatus.UNAUTHORIZED, supplierRequest(HttpMethod.GET, null, "/statistics").getStatusCode());
+    }
+
+    private ResponseEntity<JsonNode> supplierKeyword(String token, String keyword) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return http.exchange("/api/v1/suppliers?keyword={keyword}", HttpMethod.GET,
+                new HttpEntity<>(headers), JsonNode.class, keyword);
+    }
+
+    @Test
     void clientCannotOverrideRoleOrStatus() {
         String token = token(login(Map.of("email", STAFF, "password", PASSWORD, "role", "ADMIN", "status", "LOCKED")), "STAFF");
         assertEquals("STAFF", me(token).getBody().path("role").asText());
@@ -961,9 +1561,9 @@ class LoginIntegrationTest {
             var invalid = org.springframework.dao.DataIntegrityViolationException.class;
             assertThrows(invalid, () -> insertProduct("prod-it-db-1", category, "ACTIVE", "0", "2026-01-01 08:00:00"));
             assertThrows(invalid, () -> insertProduct("PROD-IT-INVALID", Long.MAX_VALUE, "ACTIVE", "0", "2026-01-01 08:00:00"));
-            assertProductCheck("ck_products_status", () -> insertProduct("PROD-IT-INVALID", category, "active", "0", "2026-01-01 08:00:00"));
-            assertProductCheck("ck_products_purchase_price", () -> insertProduct("PROD-IT-INVALID", category, "ACTIVE", "-0.01", "2026-01-01 08:00:00"));
-            assertProductCheck("ck_products_selling_price", () -> jdbc.update("UPDATE products SET selling_price=-0.01 WHERE code='PROD-IT-DB-1'"));
+            assertMySqlCheck("ck_products_status", () -> insertProduct("PROD-IT-INVALID", category, "active", "0", "2026-01-01 08:00:00"));
+            assertMySqlCheck("ck_products_purchase_price", () -> insertProduct("PROD-IT-INVALID", category, "ACTIVE", "-0.01", "2026-01-01 08:00:00"));
+            assertMySqlCheck("ck_products_selling_price", () -> jdbc.update("UPDATE products SET selling_price=-0.01 WHERE code='PROD-IT-DB-1'"));
             assertThrows(invalid, () -> jdbc.update("DELETE FROM categories WHERE id=?", category));
         } finally {
             jdbc.update("DELETE FROM products WHERE code IN ('PROD-IT-DB-1','PROD-IT-DB-2','PROD-IT-INVALID')");
@@ -971,7 +1571,7 @@ class LoginIntegrationTest {
         }
     }
 
-    private static void assertProductCheck(String constraint, org.junit.jupiter.api.function.Executable statement) {
+    private static void assertMySqlCheck(String constraint, org.junit.jupiter.api.function.Executable statement) {
         var rejected = assertThrows(org.springframework.dao.DataAccessException.class, statement);
         var sql = assertInstanceOf(java.sql.SQLException.class, rejected.getMostSpecificCause());
         assertEquals(3819, sql.getErrorCode());
@@ -1474,7 +2074,7 @@ class LoginIntegrationTest {
                 assertEquals(400, putProduct(admin, id, update).getStatusCode().value(), String.valueOf(invalid));
             }
             assertEquals(retained.getBody(), categories(admin, detail, HttpMethod.GET).getBody());
-            assertProductCheck("chk_products_minimum_stock",
+            assertMySqlCheck("chk_products_minimum_stock",
                     () -> jdbc.update("UPDATE products SET minimum_stock=-1 WHERE code='MIN-IT-B'"));
             assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                     () -> jdbc.update("UPDATE products SET minimum_stock=NULL WHERE code='MIN-IT-B'"));

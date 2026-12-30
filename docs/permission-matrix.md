@@ -8,7 +8,12 @@
 | ADMIN_DASHBOARD_VIEW · /admin/dashboard | Có | — | Đã áp dụng ở React |
 | STAFF_DASHBOARD_VIEW · /staff/dashboard | — | Có | Đã áp dụng ở React |
 | PRODUCT_READ · GET /api/v1/products | ACTIVE và INACTIVE | ACTIVE | Đã triển khai. Hai vai trò đọc giá nhập tham chiếu và giá bán trong danh sách được phép xem. |
-| SUPPLIER_READ | Có | Có | Dự kiến |
+| SUPPLIER_READ · GET /api/v1/suppliers | Tìm, lọc và phân trang cả hai trạng thái | Chỉ ACTIVE, yêu cầu INACTIVE trả 403 | Lọc theo vai trò tại MySQL |
+| SUPPLIER_STATISTICS · GET /api/v1/suppliers/statistics | Tổng, ACTIVE và INACTIVE | Tổng ACTIVE và ACTIVE | STAFF không nhận trường inactive |
+| SUPPLIER_CREATE · POST /api/v1/suppliers | Có | — | Chỉ ADMIN đang hoạt động được tạo |
+| SUPPLIER_DETAIL · GET /api/v1/suppliers/{id} | ACTIVE và INACTIVE | Chỉ ACTIVE | Ngoài phạm vi hoặc ID không tồn tại cùng trả 404 |
+| SUPPLIER_UPDATE · PUT /api/v1/suppliers/{id} | ACTIVE và INACTIVE | — | Chỉ chỉnh trường editable |
+| SUPPLIER_STATUS · PATCH /api/v1/suppliers/{id}/status | Có | — | Target ACTIVE hoặc INACTIVE, giữ mã |
 | CATEGORY_READ · GET /api/v1/categories | Tìm, lọc và phân trang cả hai trạng thái | Tìm và phân trang ACTIVE, yêu cầu INACTIVE trả 403 | Scope áp dụng cho content và metadata |
 | CATEGORY_STATISTICS · GET /api/v1/categories/statistics | Tổng, ACTIVE, INACTIVE | Tổng ACTIVE | Không có trường inactive cho STAFF |
 | CATEGORY_CREATE · POST /api/v1/categories | Có | — | Đã áp dụng ở API và modal |

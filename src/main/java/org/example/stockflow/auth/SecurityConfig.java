@@ -56,6 +56,11 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/suppliers", "/api/v1/suppliers/statistics",
+                                "/api/v1/suppliers/{id}").hasAnyRole("ADMIN", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/suppliers").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/suppliers/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/suppliers/{id}/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout", "/api/v1/auth/change-password").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").hasAnyRole("ADMIN", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/statistics")

@@ -11,6 +11,9 @@ import org.example.stockflow.product.ProductController;
 import org.example.stockflow.product.InvalidProductKeyword;
 import org.example.stockflow.product.ProductFilterException;
 import org.example.stockflow.product.ProductCreationException;
+import org.example.stockflow.supplier.SupplierCodeConflict;
+import org.example.stockflow.supplier.SupplierController;
+import org.example.stockflow.supplier.SupplierDetailException;
 import org.example.stockflow.product.ProductNotFound;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
@@ -22,7 +25,7 @@ import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @RestControllerAdvice(assignableTypes = {AuthController.class, StaffAccountController.class, ProfileController.class,
-        ChangePasswordController.class, CategoryController.class, ProductController.class})
+        ChangePasswordController.class, CategoryController.class, ProductController.class, SupplierController.class})
 class RegistrationErrors {
     record ErrorResponse(String code, String message, Map<String, String> errors) {}
 
@@ -55,6 +58,18 @@ class RegistrationErrors {
     ResponseEntity<ErrorResponse> categoryConflict(CategoryConflict error) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(error.code(), error.getMessage(),
                 Map.of(error.field(), error.getMessage())));
+    }
+
+    @ExceptionHandler(SupplierCodeConflict.class)
+    ResponseEntity<ErrorResponse> supplierCodeConflict(SupplierCodeConflict error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(
+                "SUPPLIER_CODE_ALREADY_EXISTS", error.getMessage(), Map.of("code", error.getMessage())));
+    }
+
+    @ExceptionHandler(SupplierDetailException.class)
+    ResponseEntity<ErrorResponse> supplierDetailError(SupplierDetailException error) {
+        return ResponseEntity.status(error.status()).cacheControl(CacheControl.noStore())
+                .body(new ErrorResponse(error.code(), error.getMessage(), Map.of()));
     }
 
     @ExceptionHandler(CategoryNotFound.class)
@@ -93,7 +108,9 @@ class RegistrationErrors {
     private ResponseEntity<ErrorResponse> validationFields(List<FieldError> errors) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (var field : errors) {
-            fields.putIfAbsent(field.getField(), switch (field.getField()) {
+            fields.putIfAbsent(field.getField(), ("createSupplierRequest".equals(field.getObjectName())
+                    || "updateSupplierRequest".equals(field.getObjectName()))
+                    ? supplierValidationMessage(field.getField()) : switch (field.getField()) {
                 case "fullName" -> "Họ và tên phải từ 2 đến 100 ký tự.";
                 case "email" -> "Vui lòng nhập email hợp lệ.";
                 case "password" -> "Mật khẩu phải từ 8 đến 72 ký tự.";
@@ -118,6 +135,20 @@ class RegistrationErrors {
             });
         }
         return ResponseEntity.badRequest().body(new ErrorResponse("VALIDATION_ERROR", "Dữ liệu gửi lên không hợp lệ.", fields));
+    }
+
+    private String supplierValidationMessage(String field) {
+        return switch (field) {
+            case "code" -> "Mã gồm 1–30 ký tự ASCII: chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới.";
+            case "name" -> "Tên nhà cung cấp bắt buộc và tối đa 150 ký tự.";
+            case "contactName" -> "Người liên hệ tối đa 100 ký tự.";
+            case "phone" -> "Số điện thoại cần 7–15 chữ số và tối đa 20 ký tự.";
+            case "email" -> "Email không hợp lệ hoặc vượt quá 254 ký tự.";
+            case "address" -> "Địa chỉ tối đa 255 ký tự.";
+            case "taxCode" -> "Mã số thuế phải có 10 hoặc 13 chữ số, có thể dùng gạch ngang trước 3 số cuối.";
+            case "description" -> "Ghi chú tối đa 500 ký tự.";
+            default -> "Giá trị không hợp lệ.";
+        };
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

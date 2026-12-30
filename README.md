@@ -79,3 +79,17 @@ Integration test kiểm tra đúng schema và tài khoản Test trước khi ch�
 
 [Tổng kết Phase 3](docs/phase-3-summary.md) · [Báo cáo audit](docs/phase-3-audit-report.md) · [Checklist nghiệm thu](docs/phase-3-acceptance.md) · [Điều kiện Phase 4](docs/phase-4-readiness.md)
 
+[Task 29 — Danh sách nhà cung cấp](docs/task-29-supplier-list.md)
+
+[Task 30 — Thêm nhà cung cấp](docs/task-30-create-supplier.md)
+
+[Task 31 — Xem chi tiết nhà cung cấp](docs/task-31-supplier-detail.md)
+
+[Task 32 — Chỉnh sửa nhà cung cấp](docs/task-32-update-supplier.md)
+
+[Task 33 — Ngừng sử dụng và kích hoạt lại nhà cung cấp](docs/task-33-supplier-status.md)
+
+[Task 34 — Tìm kiếm, lọc và phân trang nhà cung cấp](docs/task-34-supplier-search-pagination.md)
+
+[Tổng kết Phase 4](docs/phase-4-summary.md) · [Báo cáo audit](docs/phase-4-audit-report.md) · [Checklist nghiệm thu](docs/phase-4-acceptance.md) · [Điều kiện Phase 5](docs/phase-5-readiness.md)
+

@@ -71,6 +71,18 @@ ADMIN có thể yêu cầu `GET /products/{id}?includeCategoryStatus=true` để
 
 Bằng chứng: RegistrationIntegrationTest, LoginIntegrationTest, ChangePasswordIntegrationTest, StockFlowApplicationTests và Edge full journey.
 
+## Danh sách nhà cung cấp
+
+`GET /api/v1/suppliers` yêu cầu Bearer JWT và trả response phân trang với `content` và metadata. ADMIN xem cả hai trạng thái. STAFF chỉ xem ACTIVE và nhận 403 nếu yêu cầu INACTIVE. Thống kê độc lập qua `GET /api/v1/suppliers/statistics`. Xem [hợp đồng Task 34](task-34-supplier-search-pagination.md).
+
+`POST /api/v1/suppliers` dành cho ADMIN và trả `201 SupplierResponse`. Trùng mã trả `409 SUPPLIER_CODE_ALREADY_EXISTS`. Xem [Task 30](task-30-create-supplier.md) để biết trường nhập và validation.
+
+`GET /api/v1/suppliers/{id}` trả `200 SupplierResponse` nếu bản ghi thuộc phạm vi role. ID sai trả 400. Bản ghi bị ẩn hoặc không tồn tại cùng trả `404 SUPPLIER_NOT_FOUND`. Xem [Task 31](task-31-supplier-detail.md).
+
+`PUT /api/v1/suppliers/{id}` chỉ dành cho ADMIN. Cập nhật toàn bộ nhóm trường editable và trả `200 SupplierResponse`. Optional bỏ qua thành null. Xem [Task 32](task-32-update-supplier.md).
+
+`PATCH /api/v1/suppliers/{id}/status` chỉ dành cho ADMIN. Nhận `{"status":"ACTIVE"}` hoặc `{"status":"INACTIVE"}`, trả 200 cùng SupplierResponse. Xem [Task 33](task-33-supplier-status.md).
+
 ## Tìm kiếm và thống kê sản phẩm
 
 `GET /api/v1/products?keyword=Nước` lọc theo mã hoặc tên và theo vai trò của phiên JWT. Không khớp trả 200 với `content: []`. Keyword dài hơn 100 điểm mã Unicode sau trim trả 400 `INVALID_PARAMETER` với `errors.keyword`.

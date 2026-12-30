@@ -28,6 +28,14 @@ class ApiCorsConfig implements WebMvcConfigurer {
                 .allowedMethods("GET").allowedHeaders("Authorization");
         registry.addMapping("/api/v1/products").allowedOrigins(origins)
                 .allowedMethods("GET", "POST").allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/api/v1/suppliers").allowedOrigins(origins)
+                .allowedMethods("GET", "POST").allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/api/v1/suppliers/statistics").allowedOrigins(origins)
+                .allowedMethods("GET").allowedHeaders("Authorization");
+        registry.addMapping("/api/v1/suppliers/{id}").allowedOrigins(origins)
+                .allowedMethods("GET", "PUT").allowedHeaders("Authorization", "Content-Type");
+        registry.addMapping("/api/v1/suppliers/{id}/status").allowedOrigins(origins)
+                .allowedMethods("PATCH").allowedHeaders("Authorization", "Content-Type");
         registry.addMapping("/api/v1/products/statistics").allowedOrigins(origins)
                 .allowedMethods("GET").allowedHeaders("Authorization");
         registry.addMapping("/api/v1/products/code-exists").allowedOrigins(origins)

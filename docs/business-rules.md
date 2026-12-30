@@ -228,3 +228,15 @@ Xem [ma trận quyền](permission-matrix.md) để biết phạm vi hiện tạ
 | BR-PRODUCT-80 | POST bỏ trường minimumStock dùng 0. PUT bỏ trường giữ giá trị hiện hành. JSON null và các kiểu khác số nguyên trả 400. |
 | BR-PRODUCT-81 | ADMIN chỉnh ngưỡng qua POST hoặc PUT theo quy tắc danh mục và trạng thái hiện hành. STAFF đọc ngưỡng trên sản phẩm ACTIVE trong phạm vi vai trò. Khi đổi đơn vị, kiểm tra lại ngưỡng và giữ nguyên lượng đã nhập. |
 | BR-PRODUCT-82 | PUT dùng transaction và khóa dòng hiện có. No-op giữ updatedAt. PATCH trạng thái giữ ngưỡng, thống kê tiếp tục đếm theo trạng thái và nghiệp vụ tồn kho thực tế chưa được áp dụng. |
+
+## Quản lý nhà cung cấp
+
+| Mã | Quy tắc |
+| --- | --- |
+| BR-SUPPLIER-01 | ADMIN đọc và quản lý nhà cung cấp ở hai trạng thái. STAFF chỉ đọc ACTIVE. Chi tiết của bản ghi INACTIVE và ID không tồn tại cùng trả 404 cho STAFF. |
+| BR-SUPPLIER-02 | Tạo mới gán ACTIVE. Mã được chuẩn hóa trước khi kiểm tra duy nhất. Tên được phép trùng. Điện thoại và mã số thuế là chuỗi. |
+| BR-SUPPLIER-03 | PUT chỉ sửa các trường thông tin nghiệp vụ. ID, mã, trạng thái và thời gian tạo là các trường được bảo vệ. |
+| BR-SUPPLIER-04 | PATCH chỉ nhận ACTIVE hoặc INACTIVE. Ngừng sử dụng giữ bản ghi và mã duy nhất. PUT và PATCH khóa cùng dòng. No-op giữ thời gian cập nhật. |
+| BR-SUPPLIER-05 | Keyword tìm chuỗi con theo mã, tên, điện thoại hoặc email. Các ký tự wildcard được so khớp theo nghĩa đen. STAFF yêu cầu INACTIVE nhận 403. |
+| BR-SUPPLIER-06 | Danh sách sắp theo thời gian tạo và ID giảm dần. Phân trang và đếm áp dụng cùng bộ lọc tại MySQL. Thống kê toàn phạm vi vai trò độc lập với bộ lọc. |
+| BR-SUPPLIER-07 | URL giữ điều kiện truy vấn. POST về trang đầu. PUT và PATCH giữ trang hợp lệ, phục hồi một lần nếu trang hiện tại đã mất. Khi kết quả ghi chưa rõ, tải lại bằng GET. |
