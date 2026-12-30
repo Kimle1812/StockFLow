@@ -148,7 +148,7 @@ export default function StaffAccountsPage() {
         ]} />
     </Space>
     <Modal open={!!selected} title={selected && actions[selected.action] + ' tài khoản'} okText="Xác nhận"
-      cancelText="Hủy" confirmLoading={saving} onOk={() => void confirm()} onCancel={() => {
+      cancelText="Hủy" cancelButtonProps={{ className: 'stockflow-cancel-button' }} confirmLoading={saving} onOk={() => void confirm()} onCancel={() => {
         if (!savingRef.current) setSelected(undefined)
       }}>
       <p>{selected?.account.email}</p>

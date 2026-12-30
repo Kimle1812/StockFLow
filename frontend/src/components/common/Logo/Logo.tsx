@@ -15,12 +15,12 @@ export default function Logo({ variant = 'public', subtitle }: LogoProps) {
   const isDashboard = variant === 'dashboard'
   const icon = isPublic ? dimensions.public.logoIcon : dimensions.dashboard.logoIcon
   const text = typography[variant].logo
-  const foreground = isPublic ? colors.textPrimary : colors.sidebarText
+  const foreground = isDashboard ? 'var(--dashboard-text)' : isPublic ? colors.textPrimary : colors.sidebarText
   const style: LogoStyle = {
     color: foreground,
     gap: spacing[variant].logoGap,
-    '--logo-accent': isPublic ? colors.primary : isDashboard ? colors.accent : foreground,
-    '--logo-subtitle': colors.sidebarTextMuted,
+    '--logo-accent': isPublic ? colors.primary : isDashboard ? 'var(--dashboard-primary)' : foreground,
+    '--logo-subtitle': isDashboard ? 'var(--dashboard-secondary)' : colors.sidebarTextMuted,
     '--logo-subtitle-line-height': `${typography.dashboard.body.lineHeight}px`,
     '--logo-subtitle-size': `${typography.dashboard.body.fontSize}px`,
     '--logo-subtitle-weight': `${typography.dashboard.body.fontWeight}`,

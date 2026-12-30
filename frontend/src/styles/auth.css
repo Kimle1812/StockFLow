@@ -1,0 +1,411 @@
+.stockflow-auth {
+    --auth-card-width: 470px;
+    --auth-mint: #DDF2E3;
+    --auth-primary: #197638;
+    --auth-primary-hover: #145C2C;
+    --auth-white: #FFFFFF;
+    --auth-border: #E8ECEF;
+    --auth-text: #111827;
+    --auth-secondary: #64748B;
+    --auth-danger: #DC2626;
+    --auth-description: #40594B;
+    --auth-input-border: #D8DFDD;
+    --auth-placeholder: #9CA3AF;
+}
+
+.stockflow-auth {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--auth-mint);
+    color: var(--auth-text);
+    line-height: normal;
+}
+
+.stockflow-auth a {
+    color: var(--auth-primary);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.stockflow-auth a:hover {
+    text-decoration: underline;
+}
+
+.stockflow-auth {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-height: 100vh;
+    background: var(--auth-mint);
+}
+
+/* Phần giới thiệu */
+
+.stockflow-auth .showcase {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 40px 70px 30px;
+    background: var(--auth-mint);
+}
+
+.stockflow-auth .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--auth-text);
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.stockflow-auth .brand > div span {
+    color: var(--auth-primary);
+}
+
+.stockflow-auth .brand-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--auth-primary);
+    color: white;
+    border-radius: 12px;
+}
+
+.stockflow-auth .brand-icon svg {
+    width: 26px;
+    height: 26px;
+}
+
+.stockflow-auth .introduction {
+    max-width: 580px;
+    margin: auto;
+    padding-block: 30px;
+    width: 100%;
+}
+
+.stockflow-auth .introduction h1 {
+    font-size: clamp(34px, 3.85vw, 58px);
+    line-height: 1.12;
+    letter-spacing: -1.8px;
+    margin: 0 0 20px;
+}
+
+.stockflow-auth .introduction h1 span {
+    color: var(--auth-primary);
+}
+
+.stockflow-auth .introduction p {
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--auth-description);
+    max-width: 460px;
+    margin-bottom: 20px;
+}
+
+.stockflow-auth .illustration {
+    display: block;
+    width: 100%;
+    max-width: 410px;
+    max-height: 43vh;
+    object-fit: contain;
+    margin: auto;
+    border-radius: 18px;
+    height: auto;
+}
+
+/* Phần đăng nhập */
+
+.stockflow-auth .form-section {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 32px 60px;
+    background: var(--auth-mint);
+}
+
+.stockflow-auth .form-card {
+    width: 100%;
+    max-width: var(--auth-card-width);
+    margin: 35px auto;
+    padding: 38px;
+    background: var(--auth-white);
+    border: 1px solid var(--auth-border);
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(25, 118, 56, 0.08);
+}
+
+.stockflow-auth .form-card h2 {
+    font-size: 32px;
+    margin: 0 0 8px;
+    letter-spacing: -0.8px;
+}
+
+.stockflow-auth .description {
+    color: var(--auth-secondary);
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 0 0 28px;
+}
+
+.stockflow-auth .switch-page {
+    margin: 22px 0 0;
+    text-align: center;
+    color: var(--auth-secondary);
+    font-size: 14px;
+}
+
+/* Responsive */
+
+.stockflow-auth-register .form-card { margin: 30px auto; }
+
+.stockflow-auth-register .description { margin-bottom: 25px; }
+
+@media (max-width: 1000px) {
+    .stockflow-auth .showcase {
+        padding: 30px 35px;
+    }
+
+    .stockflow-auth .form-section {
+        padding: 30px;
+    }
+}
+
+@media (min-width: 761px) {
+    .stockflow-auth:not(.stockflow-auth-register) .form-card {
+        margin-block: auto;
+    }
+}
+
+@media (max-width: 760px) {
+    .stockflow-auth {
+        grid-template-columns: 1fr;
+    }
+
+    .stockflow-auth .showcase {
+        padding: 25px;
+    }
+
+    .stockflow-auth .introduction h1 {
+        font-size: 34px;
+    }
+
+    .stockflow-auth .illustration {
+        max-width: 220px;
+        max-height: 190px;
+        height: auto;
+    }
+
+    .stockflow-auth .form-section {
+        padding: 20px 16px;
+    }
+
+    .stockflow-auth .form-card {
+        padding: 26px;
+        margin: 20px auto;
+    }
+
+}
+
+.stockflow-auth .field {
+  margin-bottom: 19px;
+}
+
+.stockflow-auth-register .field {
+  margin-bottom: 16px;
+}
+
+.stockflow-auth .field .ant-form-item-label {
+  padding: 0 0 8px;
+}
+
+.stockflow-auth .field .ant-form-item-label > label {
+  height: auto;
+  display: block;
+  font-weight: 600;
+  color: var(--auth-text);
+  line-height: normal;
+}
+
+.stockflow-auth .field .ant-input {
+  width: 100%;
+  height: 47px;
+  padding: 0 13px;
+  border: 1px solid var(--auth-input-border);
+  border-radius: 9px;
+  background: var(--auth-white);
+  color: var(--auth-text);
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.stockflow-auth .field .ant-input:focus {
+  border-color: var(--auth-primary);
+  box-shadow: 0 0 0 3px var(--auth-mint);
+}
+
+.stockflow-auth .field .ant-input::placeholder {
+  color: var(--auth-placeholder);
+}
+
+.stockflow-auth .field .ant-input-status-error {
+  border-color: var(--auth-danger);
+}
+
+.stockflow-auth .field .ant-input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.stockflow-auth .password-wrapper {
+  position: relative;
+}
+
+.stockflow-auth .password-wrapper .ant-input {
+  padding-right: 49px;
+}
+
+.stockflow-auth .toggle-password {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--auth-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.stockflow-auth .toggle-password svg {
+  width: 20px;
+  height: 20px;
+}
+
+.stockflow-auth .options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+  font-size: 13px;
+}
+
+.stockflow-auth .remember {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--auth-secondary);
+}
+
+.stockflow-auth .forgot-password {
+  border: 0;
+  background: transparent;
+  color: var(--auth-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stockflow-auth .forgot-password:hover {
+  text-decoration: underline;
+}
+
+.stockflow-auth .hint {
+  display: block;
+  font-size: 12px;
+  color: var(--auth-secondary);
+  margin-top: 6px;
+}
+
+.stockflow-auth .field .ant-form-item-extra {
+  min-height: 0;
+}
+
+.stockflow-auth .terms {
+  margin-bottom: 12px;
+}
+
+.stockflow-auth .ant-form-item-explain-error {
+  color: var(--auth-danger);
+  overflow-wrap: anywhere;
+}
+
+.stockflow-auth .submit-button {
+  width: 100%;
+  height: 47px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--auth-primary);
+  color: var(--auth-white);
+  font-size: 15px;
+  font-weight: 700;
+  transition: background 0.2s;
+  box-shadow: none;
+}
+
+.stockflow-auth-register .submit-button {
+  margin-top: 5px;
+}
+
+.stockflow-auth .submit-button:not(:disabled):hover {
+  background: var(--auth-primary-hover);
+}
+
+.stockflow-auth .auth-notice,
+.stockflow-auth .registration-success {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1001px) {
+  .stockflow-auth-register .form-section {
+    justify-content: flex-start;
+    padding-block: 20px;
+  }
+
+  .stockflow-auth-register .form-card {
+    margin-block: 12px;
+    padding-block: 24px;
+  }
+
+  .stockflow-auth-register .description {
+    margin-bottom: 16px;
+  }
+
+  .stockflow-auth-register .switch-page {
+    margin-block: 16px 0;
+  }
+
+  .stockflow-auth-register .field {
+    margin-bottom: 12px;
+  }
+}
+
+.stockflow-auth :is(a, button, input[type="checkbox"]):focus-visible {
+  outline: 2px solid var(--auth-primary);
+  outline-offset: 3px;
+}
+
+@media (min-width: 1001px) and (max-height: 740px) {
+  .stockflow-auth-register .form-section {
+    padding-block: 12px;
+  }
+
+  .stockflow-auth-register .form-card {
+    margin-block: 8px;
+    padding-block: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stockflow-auth .field .ant-input,
+  .stockflow-auth .submit-button {
+    transition: none;
+  }
+}

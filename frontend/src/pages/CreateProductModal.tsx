@@ -192,7 +192,7 @@ export default function ProductFormModal({ product, token, onClose, onCreated, o
     styles={{ body: { maxHeight: 'calc(100dvh - 150px)', overflowX: 'hidden', overflowY: 'auto' } }}
     okText={product ? 'Lưu thay đổi' : 'Thêm sản phẩm'} cancelText="Hủy"
     confirmLoading={submitting} okButtonProps={{ disabled: submitting || !categoryId || Boolean(uncertainCode) || missing || Boolean(product && !dirty) }}
-    cancelButtonProps={{ disabled: submitting }} closable={!submitting} keyboard={!submitting}
+    cancelButtonProps={{ className: 'stockflow-cancel-button', disabled: submitting }} closable={!submitting} keyboard={!submitting}
     mask={{ closable: !submitting }} onOk={() => form.submit()}
     onCancel={() => {
       if (inFlight.current) return

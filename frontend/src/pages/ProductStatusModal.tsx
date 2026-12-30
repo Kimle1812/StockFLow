@@ -62,7 +62,7 @@ export default function ProductStatusModal({ product, token, onClose, onSaved, o
 
   return <Modal open title={`Xác nhận ${action.toLowerCase()}`} okText={action} cancelText="Hủy"
     confirmLoading={submitting} okButtonProps={{ danger: deactivate, disabled: submitting || needsRefresh }}
-    cancelButtonProps={{ disabled: submitting }} closable={!submitting}
+    cancelButtonProps={{ className: 'stockflow-cancel-button', disabled: submitting }} closable={!submitting}
     mask={{ closable: !submitting }} keyboard={!submitting}
     onOk={submit} onCancel={() => { if (!inFlight.current) onClose() }}>
     <p>Bạn có chắc chắn muốn {action.toLowerCase()} sản phẩm <strong>{product.code} – {product.name}</strong>?</p>

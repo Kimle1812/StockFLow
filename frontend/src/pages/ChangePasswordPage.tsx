@@ -73,7 +73,7 @@ export default function ChangePasswordPage({ variant }: { variant: DashboardVari
           <Input.Password prefix={<LockOutlined />} autoComplete="new-password" />
         </Form.Item>
         <Space>
-          <Button onClick={() => { form.resetFields(); void navigate('/' + variant + '/profile') }}>Hủy</Button>
+          <Button className="stockflow-cancel-button" onClick={() => { form.resetFields(); void navigate('/' + variant + '/profile') }}>Hủy</Button>
           <Button type="primary" htmlType="submit" loading={saving} disabled={saving}>Đổi mật khẩu</Button>
         </Space>
       </Form>

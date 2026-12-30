@@ -1,0 +1,480 @@
+.stockflow-landing {
+    --mint: #DDF2E3;
+    --primary: #197638;
+    --accent: #A8DDB5;
+    --hover: #C5E7CF;
+    --white: #FFFFFF;
+    --border: #E8ECEF;
+    --text: #111827;
+    --secondary: #64748B;
+}
+
+.stockflow-landing * {
+    box-sizing: border-box;
+}
+
+.stockflow-landing {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: var(--text);
+    background: var(--white);
+    line-height: 1.6;
+}
+
+.stockflow-landing a {
+    text-decoration: none;
+    color: inherit;
+}
+
+.stockflow-landing .container {
+    max-width: 1280px;
+    margin: auto;
+    padding: 0 28px;
+}
+
+/* Navbar */
+
+.stockflow-landing header {
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+}
+
+.stockflow-landing .navbar {
+    min-height: 76px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.stockflow-landing .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--primary);
+    font-size: 23px;
+    font-weight: 800;
+}
+
+.stockflow-landing .brand small {
+    display: block;
+    font-size: 13px;
+    color: var(--text);
+    font-weight: 400;
+}
+
+.stockflow-landing .brand svg {
+    width: 36px;
+    height: 36px;
+}
+
+.stockflow-landing nav {
+    display: flex;
+    gap: 24px;
+    font-weight: 600;
+}
+
+.stockflow-landing nav a:hover {
+    color: var(--primary);
+}
+
+.stockflow-landing .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.stockflow-landing .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--white);
+    color: var(--primary);
+    font-weight: 700;
+    border: 1px solid var(--primary);
+    border-radius: 10px;
+    padding: 10px 20px;
+    transition: 0.2s;
+}
+
+.stockflow-landing .button-primary {
+    background: var(--primary);
+    color: var(--white);
+}
+
+.stockflow-landing .button:hover {
+    background: var(--hover);
+    color: var(--primary);
+}
+
+/* Banner giới thiệu */
+
+.stockflow-landing .hero {
+    background: var(--mint);
+}
+
+.stockflow-landing .hero-content {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 30px;
+    padding-top: 42px;
+    padding-bottom: 42px;
+}
+
+.stockflow-landing .tag {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--accent);
+    border-radius: 50px;
+    padding: 7px 15px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.stockflow-landing h1 {
+    font-size: clamp(32px, 4vw, 54px);
+    line-height: 1.15;
+    letter-spacing: -1.5px;
+    margin: 22px 0 16px;
+}
+
+.stockflow-landing h1 span {
+    color: var(--primary);
+}
+
+.stockflow-landing .hero p {
+    max-width: 510px;
+    font-size: 18px;
+    margin-bottom: 24px;
+}
+
+.stockflow-landing .hero-image {
+    display: block;
+    width: 100%;
+    max-width: 490px;
+    margin: auto;
+    border-radius: 18px;
+    mix-blend-mode: multiply;
+    height: auto;
+}
+
+/* Nội dung chung */
+
+.stockflow-landing .section {
+    padding: 38px 0;
+    background: var(--white);
+    text-align: center;
+}
+
+.stockflow-landing .section-title {
+    font-size: clamp(25px, 3vw, 34px);
+    line-height: 1.2;
+    margin: 0 0 8px;
+}
+
+.stockflow-landing .section-title::before,
+.stockflow-landing .section-title::after {
+    content: "";
+    display: inline-block;
+    width: 36px;
+    height: 4px;
+    margin: 0 17px;
+    vertical-align: middle;
+    border-radius: 4px;
+    background: var(--primary);
+}
+
+.stockflow-landing .subtitle {
+    color: var(--secondary);
+    margin: 0 0 26px;
+}
+
+/* Tính năng */
+
+.stockflow-landing .features {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+}
+
+.stockflow-landing .feature-card {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px 18px;
+    background: var(--white);
+    transition: 0.25s;
+}
+
+.stockflow-landing .feature-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 25px rgba(25, 118, 56, 0.08);
+}
+
+.stockflow-landing .circle-icon {
+    display: grid;
+    place-items: center;
+    width: 68px;
+    height: 68px;
+    margin: 0 auto 15px;
+    background: var(--mint);
+    color: var(--primary);
+    border-radius: 50%;
+}
+
+.stockflow-landing .circle-icon svg {
+    width: 32px;
+    height: 32px;
+}
+
+.stockflow-landing h3 {
+    font-size: 19px;
+    line-height: 1.3;
+    margin: 0 0 8px;
+}
+
+.stockflow-landing article p {
+    margin: 0;
+}
+
+/* Cách hoạt động */
+
+.stockflow-landing .steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+}
+
+.stockflow-landing .step {
+    position: relative;
+    padding: 15px 28px;
+}
+
+.stockflow-landing .step:not(:last-child)::after {
+    content: "→";
+    position: absolute;
+    right: -25px;
+    top: 35px;
+    color: var(--primary);
+    font-size: 32px;
+}
+
+/* Tình huống thực tế */
+
+.stockflow-landing .cases {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+
+.stockflow-landing .case-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 190px;
+    text-align: left;
+    padding: 22px 39% 22px 18px;
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    transition: 0.25s;
+}
+
+.stockflow-landing .case-card h3,
+.stockflow-landing .case-card p,
+.stockflow-landing .case-card > svg {
+    position: relative;
+    z-index: 3;
+}
+
+.stockflow-landing .case-card > svg {
+    width: 32px;
+    height: 32px;
+    color: var(--primary);
+    margin-bottom: 8px;
+}
+
+.stockflow-landing .case-card img {
+    position: absolute;
+    width: 57%;
+    height: 100%;
+    top: 0;
+    right: 0;
+    object-fit: cover;
+    object-position: center;
+    z-index: 1;
+    transition: transform 0.35s;
+}
+
+/* Hiệu ứng ảnh mờ dần sang nền trắng */
+
+.stockflow-landing .case-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 57%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(
+        90deg,
+        #FFFFFF 0%,
+        rgba(255,255,255,0.95) 12%,
+        rgba(255,255,255,0.65) 35%,
+        rgba(255,255,255,0.14) 65%,
+        rgba(255,255,255,0) 90%
+    );
+}
+
+.stockflow-landing .case-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 25px rgba(25,118,56,0.09);
+}
+
+.stockflow-landing .case-card:hover img {
+    transform: scale(1.035);
+}
+
+/* Banner cuối trang */
+
+.stockflow-landing .cta {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+    gap: 28px;
+    margin: 12px 0 30px;
+    padding: 25px 40px;
+    background: var(--mint);
+    border-radius: 24px;
+}
+
+.stockflow-landing .cta img {
+    width: 100%;
+    max-width: 220px;
+    margin: auto;
+    mix-blend-mode: multiply;
+    height: auto;
+}
+
+.stockflow-landing .cta h2 {
+    margin: 0 0 10px;
+    font-size: 32px;
+    line-height: 1.2;
+}
+
+.stockflow-landing .cta p {
+    margin-bottom: 18px;
+}
+
+.stockflow-landing footer {
+    padding: 18px 0;
+    background: var(--white);
+    border-top: 1px solid var(--border);
+    color: var(--secondary);
+    font-size: 14px;
+}
+
+.stockflow-landing .footer-content {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+    .stockflow-landing .navbar {
+        flex-wrap: wrap;
+        padding-block: 14px;
+    }
+
+    .stockflow-landing nav {
+        width: 100%;
+        order: 3;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .stockflow-landing .hero-content {
+        grid-template-columns: 1fr;
+    }
+
+    .stockflow-landing .features {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stockflow-landing .cases {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 560px) {
+    .stockflow-landing .container {
+        padding-inline: 16px;
+    }
+
+    .stockflow-landing .features,
+    .stockflow-landing .steps,
+    .stockflow-landing .cta {
+        grid-template-columns: 1fr;
+    }
+
+    .stockflow-landing .step::after {
+        display: none;
+    }
+
+    .stockflow-landing .section-title::before,
+    .stockflow-landing .section-title::after {
+        display: none;
+    }
+
+    .stockflow-landing .cta {
+        text-align: center;
+        padding: 24px;
+    }
+
+    .stockflow-landing .cta .actions {
+        justify-content: center;
+    }
+
+    .stockflow-landing .navbar .button {
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+}
+
+.stockflow-landing a:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+.stockflow-landing .registration-link {
+    color: var(--primary);
+    font-weight: 700;
+}
+
+.stockflow-landing .hero .development-note {
+    margin: 8px 0 0;
+    font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .stockflow-landing .button,
+    .stockflow-landing .feature-card,
+    .stockflow-landing .case-card,
+    .stockflow-landing .case-card img {
+        transition: none;
+    }
+
+    .stockflow-landing .button:hover,
+    .stockflow-landing .feature-card:hover,
+    .stockflow-landing .case-card:hover,
+    .stockflow-landing .case-card:hover img {
+        transform: none;
+    }
+}

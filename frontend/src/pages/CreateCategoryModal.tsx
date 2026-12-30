@@ -92,7 +92,7 @@ export default function CategoryFormModal({ category, sessionToken, onClose, onS
     okText={category ? 'Lưu thay đổi' : 'Thêm danh mục'} cancelText="Hủy"
     confirmLoading={submitting} okButtonProps={{ disabled: submitting }}
     closable={!submitting} mask={{ closable: !submitting }} keyboard={!submitting}
-    cancelButtonProps={{ disabled: submitting }}
+    cancelButtonProps={{ className: 'stockflow-cancel-button', disabled: submitting }}
     onOk={() => form.submit()} onCancel={() => { if (!inFlight.current) onClose() }}>
     {error && <Alert className="profile-feedback" type="error" showIcon title={error}
       action={canRefresh && <Button onClick={onRefresh}>Tải lại danh sách</Button>} />}

@@ -122,7 +122,7 @@ export default function ProfilePage({ variant }: { variant: DashboardVariant }) 
             { max: 255, transform: (value: string) => value?.trim(), message: 'Địa chỉ tối đa 255 ký tự.' },
           ]}><Input.TextArea rows={3} autoComplete="street-address" /></Form.Item>
           <Space>
-            <Button onClick={() => {
+            <Button className="stockflow-cancel-button" onClick={() => {
               form.resetFields()
               form.setFieldsValue(fields(saved))
               setDirty(false)
